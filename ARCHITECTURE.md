@@ -3,7 +3,37 @@
 ## 1. System Overview
 GHOST PAPER is a modular monolith built on **Next.js App Router**, **TypeScript**, **Prisma ORM**, **Supabase PostgreSQL**, and **Clerk**, designed for secure, fair, and offline-resilient examination delivery.
 
-## 2. Implemented Phases
+## Centre-based digital examination
+
+One national examination binds 500 centres, 50 registered seats per centre and one 500-paper batch. Capacity is 25,000 seats. Registration, attendance, active sessions and submissions are separate counts. The 400 connected and 100 disconnected centres describe the release-time scenario. Heartbeat freshness can change during the sitting.
+
+The central Next.js application handles staff identity, scheduling, rosters, paper generation, signed commitments, encrypted distribution, release, evaluation and publication. The centre LAN runtime serves the same candidate interface in both connectivity states. The central terminal entry directs candidates to their assigned workstation. Historical Clerk student data, exam attempts and physical result records remain readable through the data model.
+
+### Centre setup
+
+- Install the repository, Node.js and locked dependencies on the supervised centre host before the examination. Generate the Prisma client during setup. The LAN process compiles and serves its own terminal assets and runs without Clerk or PostgreSQL at the centre.
+- Pre-stage the centre-scoped bundle from central Centre Operations. Transfer it using a protected channel and restrict access to the bundle and runtime directory. It contains candidate identifiers and names, credential hashes and ciphertext. The paper remains bound to its signed manifest and centre key.
+- Set `CENTRE_RUNTIME_OPERATOR_TOKEN` to a random operator credential of at least 32 characters. Set `CENTRE_RUNTIME_PRIVATE_KEY_FILE` to the centre X25519 PKCS8 PEM and `CENTRE_RUNTIME_PACKAGE_PUBLIC_KEY_FILE` to the independently provisioned central package-signing public PEM. Never install a central signing private key or TTA secret on the centre server.
+- For LAN access configure `CENTRE_RUNTIME_TLS_CERT_FILE` and `CENTRE_RUNTIME_TLS_KEY_FILE` with a certificate trusted by the registered workstations. The default loopback listener supports a single-machine demonstration.
+- Run `node --import tsx scripts/centre-local-server.ts --bundle <bundle.json> --host <LAN-IP> --port 4100 --state <private-runtime.json>`. Use one runtime process per state file. Put the state on access-controlled, encrypted local storage. Provide a protected clock, service supervision, reliable local storage, power and a managed network.
+- Open `/operator` to authenticate staff locally, apply the release token, confirm physical attendance and export sync batches. Open `/terminal` on each registered workstation and enter its individual device secret once per browser device session. Candidates then enter their roll number and name. The device session uses an HttpOnly, same-site cookie and HTTPS on the LAN.
+
+### Release, time and reconciliation
+
+The existing AES-256-GCM packages, Ed25519 manifests, centre X25519 keys, 3-of-5 Shamir quorum and TTA gate remain the release protocol. Connected operators obtain compact authenticated material over the central API. Disconnected operators receive the same token encoding over the alternate channel. Both supply the token to the same LAN runtime. The included TTA implementation still requires independent deployment and key custody for the collusion-resistance claim.
+
+The LAN host checks release separately from start, uses its own clock for answer deadlines and detects backward movement relative to its last observed time. Protect the host clock against operator manipulation and incorrect forward jumps. Workstation countdowns use a server-time sample and a browser monotonic display clock. After a LAN process restart, the server can verify the stored token again and recover persisted answers. The operator reauthenticates the affected workstation browsers.
+
+The prototype stores local state as an atomically replaced, fsynced JSON snapshot. Use a single writer. Local sync export transfers final submissions only. The central API checks batch binding, candidate assignment, paper and question versions, time window and repeat uploads. It flags discrepancies for review and evaluates with central answer keys. Transfer and retry are operator-driven. Local audit data originates on a trusted centre host and cannot independently prove what happened while disconnected.
+
+### Open acceptance items
+
+- Managed offline question image distribution needs verification for papers that reference external asset files.
+- Automatic sync, durable acknowledgement and the central review UI for reported local events remain open. Current batches are manually exported and uploaded.
+- Seat reassignment is available centrally and in the LAN console before a candidate starts. Record centre-side moves centrally before uploading the affected submissions. The importer flags differences in seat assignments.
+- An independently deployed TTA, approved alternate transport, workstation kiosk policy and actual disconnection drills require the deployment environment. The build and fixture tests alone do not establish these properties.
+
+## Historical implementation phases
 
 ### Phase 1 — Foundation
 - **Question Bank:** 3,000 validated Biology MCQs (`1,307` NEETPYQ + `1,693` `SYNTHETIC_DEMO_ONLY`), 10 topics (`BIO-01`–`BIO-10`, 300 each), 40 setters (75 each). Question content and answer keys are stored in separate AES-256-GCM JSONB envelopes (`services/crypto/question-cipher.ts`).

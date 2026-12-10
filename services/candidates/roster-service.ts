@@ -28,7 +28,7 @@ export interface CandidateRosterInputRow {
 }
 
 export function generateCandidateResultLookupCode(): string {
-  return crypto.randomBytes(5).toString("hex").toUpperCase(); // 10-hex private candidate code
+  return crypto.randomBytes(16).toString("hex").toUpperCase();
 }
 
 export function hashCandidateLookupCode(rollNumber: string, code: string): string {

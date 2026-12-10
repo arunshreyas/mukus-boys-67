@@ -295,7 +295,7 @@ export class LocalCentreRuntimeEngine {
       unlocked: Boolean(this.decryptedPaper),
       unlockedAtIso: this.state.unlockedAtIso,
       releaseChannel: this.state.releaseChannel,
-      withinExamWindow: now.getTime() >= startMs && now.getTime() <= endMs,
+      withinExamWindow: now.getTime() >= startMs && now.getTime() < endMs,
       serverTimeIso: now.toISOString(),
       startTimeIso: this.state.bundle.exam.startTimeIso,
       endTimeIso: this.state.bundle.exam.endTimeIso,
@@ -415,6 +415,48 @@ export class LocalCentreRuntimeEngine {
     });
     this.persistAtomic();
     return this.state.candidateAttendance[cand.id];
+  }
+
+  reassignCandidateOnLan(candidateId: string, workstationId: string, reason: string) {
+    const current = this.state.candidateSeats[candidateId];
+    const target = this.state.bundle.workstations.find((station) => station.id === workstationId);
+    if (!current || !target || target.registrationStatus !== "REGISTERED") {
+      throw new TerminalError(422, "INVALID_REASSIGNMENT", "Choose a registered workstation in this centre");
+    }
+    if (current.workstationId === target.id) return current;
+    if (this.state.attemptsByCandidate[candidateId] ||
+        Object.values(this.state.candidateSeats).some((seat) => seat.workstationId === target.id)) {
+      throw new TerminalError(409, "SEAT_REASSIGNMENT_BLOCKED", "The destination must be vacant and the candidate must not have started");
+    }
+    const explanation = reason.trim();
+    if (explanation.length < 5 || explanation.length > 300) {
+      throw new TerminalError(422, "REASSIGNMENT_REASON_REQUIRED", "Enter a reason between 5 and 300 characters");
+    }
+
+    const previousStatus = this.state.workstationStatuses[current.workstationId];
+    const targetStatus = this.state.workstationStatuses[target.id];
+    const auditCount = this.state.auditEvents.length;
+    const updated = { seatNumber: target.seatNumber, workstationId: target.id };
+    this.state.candidateSeats[candidateId] = updated;
+    this.state.workstationStatuses[current.workstationId] = "AWAITING_CANDIDATE";
+    this.state.workstationStatuses[target.id] =
+      this.state.candidateAttendance[candidateId]?.attendanceStatus === "PRESENT" ? "CANDIDATE_VERIFIED" : "AWAITING_CANDIDATE";
+    this.appendAudit("LOCAL_SEAT_REASSIGNED", "ALLOWED", "local-operator", undefined, {
+      candidateId,
+      previousSeatNumber: current.seatNumber,
+      seatNumber: target.seatNumber,
+      reason: explanation,
+    });
+    try {
+      this.persistAtomic();
+    } catch {
+      this.state.candidateSeats[candidateId] = current;
+      this.state.workstationStatuses[current.workstationId] = previousStatus;
+      this.state.workstationStatuses[target.id] = targetStatus;
+      this.state.auditEvents.length = auditCount;
+      throw new TerminalError(409, "SEAT_REASSIGNMENT_WRITE_FAILED", "The local seat change could not be saved");
+    }
+    return updated;
   }
 
   private authenticateWorkstation(workstationCode: string, deviceSecret: string) {
@@ -595,6 +637,14 @@ export class LocalCentreRuntimeEngine {
     return claims;
   }
 
+  verifyBrowserSession(token: string, deviceCookie: string): void {
+    const device = this.getBrowserDevice(deviceCookie);
+    const claims = this.verifySession(token);
+    if (device.id !== claims.workstationId) {
+      throw new TerminalError(403, "SESSION_DEVICE_MISMATCH", "This candidate session belongs to another workstation");
+    }
+  }
+
   getWaitingRoomStatus(sessionToken: string) {
     const claims = this.verifySession(sessionToken);
     if (claims.centreId !== this.state.bundle.centre.id || claims.examId !== this.state.bundle.exam.id) {
@@ -604,7 +654,7 @@ export class LocalCentreRuntimeEngine {
     const startMs = new Date(this.state.bundle.exam.startTimeIso).getTime();
     const endMs = new Date(this.state.bundle.exam.endTimeIso).getTime();
     const unlocked = Boolean(this.decryptedPaper);
-    const withinExamWindow = now.getTime() >= startMs && now.getTime() <= endMs;
+    const withinExamWindow = now.getTime() >= startMs && now.getTime() < endMs;
     const existing = this.state.attemptsByCandidate[claims.candidateId];
     this.finalizeExpiredAttempts(now);
 
@@ -613,7 +663,7 @@ export class LocalCentreRuntimeEngine {
       blockingReason = "PAPER_NOT_UNLOCKED_AT_CENTRE";
     } else if (now.getTime() < startMs) {
       blockingReason = "BEFORE_EXAM_START_TIME";
-    } else if (now.getTime() > endMs) {
+    } else if (now.getTime() >= endMs) {
       blockingReason = "EXAM_WINDOW_CLOSED";
     }
 
@@ -1087,6 +1137,14 @@ export function createLocalCentreHttpServer(
         res.end(JSON.stringify(result));
         return;
       }
+      if (req.method === "POST" && url.pathname === "/local/operator/reassign") {
+        const body = await readJsonBody(req);
+        const seat = engine.reassignCandidateOnLan(
+          String(body.candidateId ?? ""), String(body.workstationId ?? ""), String(body.reason ?? "")
+        );
+        res.end(JSON.stringify({ seat }));
+        return;
+      }
       if (req.method === "GET" && url.pathname === "/local/operator/export-sync") {
         res.writeHead(200);
         res.end(JSON.stringify(engine.exportSyncBundle()));
@@ -1118,14 +1176,19 @@ export function createLocalCentreHttpServer(
         res.end(JSON.stringify(result));
         return;
       }
-      if (req.method === "GET" && url.pathname === "/local/workstation/waiting-room") {
+      const workstationSession = () => {
         const token = extractBearer(req);
+        if (options.terminalAssets) engine.verifyBrowserSession(token, deviceCookie);
+        return token;
+      };
+      if (req.method === "GET" && url.pathname === "/local/workstation/waiting-room") {
+        const token = workstationSession();
         const waitingRoom = engine.getWaitingRoomStatus(token);
         res.end(JSON.stringify({ waitingRoom }));
         return;
       }
       if (req.method === "POST" && url.pathname === "/local/workstation/start") {
-        const token = extractBearer(req);
+        const token = workstationSession();
         const body = await readJsonBody(req);
         const attempt = engine.startOrResumeAttempt(token, Boolean(body.shuffleQuestionOrder));
         res.writeHead(200);
@@ -1133,13 +1196,13 @@ export function createLocalCentreHttpServer(
         return;
       }
       if (req.method === "GET" && url.pathname === "/local/workstation/questions") {
-        const token = extractBearer(req);
+        const token = workstationSession();
         const questions = engine.getAttemptQuestions(token);
         res.end(JSON.stringify(questions));
         return;
       }
       if (req.method === "PUT" && url.pathname === "/local/workstation/answer") {
-        const token = extractBearer(req);
+        const token = workstationSession();
         const body = await readJsonBody(req);
         const saved = engine.saveAnswer({
           sessionToken: token,
@@ -1153,7 +1216,7 @@ export function createLocalCentreHttpServer(
         return;
       }
       if (req.method === "POST" && url.pathname === "/local/workstation/submit") {
-        const token = extractBearer(req);
+        const token = workstationSession();
         const body = await readJsonBody(req);
         const receipt = engine.submitAttempt(
           token,
@@ -1164,7 +1227,7 @@ export function createLocalCentreHttpServer(
         return;
       }
       if (req.method === "POST" && url.pathname === "/local/workstation/event") {
-        const token = extractBearer(req);
+        const token = workstationSession();
         const body = await readJsonBody(req);
         const out = engine.recordSessionEvent({
           sessionToken: token,

@@ -102,6 +102,12 @@ async function main() {
         seatNumber: 1,
       },
       {
+        rollNumber: `ON-${exam.id.slice(-5)}-2`,
+        fullName: "Synthetic Candidate Two",
+        centreCode: onlineCentre.code,
+        seatNumber: 2,
+      },
+      {
         rollNumber: `OFF-${exam.id.slice(-5)}-1`,
         fullName: "Diya Menon",
         centreCode: offlineCentre.code,
@@ -125,7 +131,7 @@ async function main() {
       rows: rosterRows,
       actorId: trustees[0].id,
     });
-    assert.equal(rosterRes.importedCount, 3);
+    assert.equal(rosterRes.importedCount, 4);
     assert.equal(rosterRes.rejectedCount, 1);
 
     const lookupCodeMap = new Map(
@@ -260,6 +266,18 @@ async function main() {
     const atStart = new Date(startTime.getTime() + 60_000);
     connectedClock = atStart;
     connectedRuntime.startOrResumeAttempt(onSession.sessionToken, true);
+    const connectedSecond = onlineBundle.candidates[1];
+    connectedRuntime.confirmCandidateOnLan({
+      candidateId: connectedSecond.id, attendanceStatus: "PRESENT", operatorId: onlineOp.id,
+    });
+    const secondConnectedSession = connectedRuntime.identifyCandidate({
+      workstationCode: wrongWsCode,
+      deviceSecret: deriveDevWorkstationSecret(wrongWsCode, 1),
+      rollNumber: connectedSecond.rollNumber,
+      fullName: connectedSecond.fullName,
+    });
+    connectedRuntime.startOrResumeAttempt(secondConnectedSession.sessionToken);
+    assert.equal(connectedRuntime.getAttemptQuestions(secondConnectedSession.sessionToken).questions.length, 90);
     const onQs = connectedRuntime.getAttemptQuestions(onSession.sessionToken);
     assert.equal(onQs.questions.length, 90);
     assert.equal("correctOptionId" in onQs.questions[0], false);
@@ -271,13 +289,14 @@ async function main() {
     });
     connectedClock = new Date(atStart.getTime() + 120_000);
     assert.equal(connectedRuntime.submitAttempt(onSession.sessionToken).status, "SUBMITTED");
+    connectedRuntime.submitAttempt(secondConnectedSession.sessionToken);
     const connectedSync = await ingestCentreSyncBundle({
       examId: exam.id,
       centreId: onlineCentre.id,
       actorId: onlineOp.id,
       bundle: connectedRuntime.exportSyncBundle(),
     });
-    assert.equal(connectedSync.acceptedCount, 1);
+    assert.equal(connectedSync.acceptedCount, 2);
 
     // 14-22 (Disconnected centre): launch REAL local LAN server, unlock with <=200B compact token, answer + submit completely offline, then sync centrally!
     let localNow = atStart;
@@ -340,6 +359,20 @@ async function main() {
       });
       assert.equal(startRes.status, 200);
 
+      const secondOfflineCandidate = offlineBundle.candidates.find((candidate) => candidate.seatNumber === 12)!;
+      localEngine.confirmCandidateOnLan({
+        candidateId: secondOfflineCandidate.id, attendanceStatus: "PRESENT", operatorId: offlineOp.id,
+      });
+      const secondOfflineCode = `${offlineCentre.code}-PC-012`;
+      const secondOfflineSession = localEngine.identifyCandidate({
+        workstationCode: secondOfflineCode,
+        deviceSecret: deriveDevWorkstationSecret(secondOfflineCode, 1),
+        rollNumber: secondOfflineCandidate.rollNumber,
+        fullName: secondOfflineCandidate.fullName,
+      });
+      localEngine.startOrResumeAttempt(secondOfflineSession.sessionToken);
+      assert.equal(localEngine.getAttemptQuestions(secondOfflineSession.sessionToken).questions.length, 90);
+
       const qsRes = await fetch(`${lanUrl}/local/workstation/questions`, {
         headers: { Authorization: `Bearer ${idData.sessionToken}` },
       });
@@ -371,6 +404,7 @@ async function main() {
       });
       assert.equal(subRes.status, 200);
 
+      localEngine.submitAttempt(secondOfflineSession.sessionToken);
       const expRes = await fetch(`${lanUrl}/local/operator/export-sync`, { headers: operatorHeaders });
       const syncBundle = await expRes.json();
 
@@ -381,8 +415,8 @@ async function main() {
         actorId: offlineOp.id,
         bundle: syncBundle,
       });
-      assert.equal(sync1.acceptedCount, 1);
-      assert.equal(sync1.evaluatedCount, 1);
+      assert.equal(sync1.acceptedCount, 2);
+      assert.equal(sync1.evaluatedCount, 2);
 
       const syncReplay = await ingestCentreSyncBundle({
         examId: exam.id,
@@ -419,7 +453,7 @@ async function main() {
 
     // 23-24. Trustees publish evaluated results & verified candidate lookup works (rejects bad lookup code!)
     const pub = await publishExamResults({ examId: exam.id, actorId: trustees[0].id });
-    assert.ok(pub.candidateResultsPublished >= 2);
+    assert.equal(pub.candidateResultsPublished, 4);
 
     const onRoll = onCand.rollNumber;
     const goodResult = await lookupPublishedCandidateResult({

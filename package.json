@@ -24,6 +24,8 @@
     "admin-trustee:e2e": "tsx scripts/e2e-admin-trustee.ts",
     "platform:e2e": "tsx scripts/e2e-platform-smoke.ts",
     "unified:e2e": "tsx scripts/e2e-unified-exam.ts",
+    "centre-exam:browser": "node scripts/verify-terminal-browser.mjs",
+    "centre-exam:isolated": "node --import tsx scripts/verify-isolated-centre.mts",
     "centre-exam:e2e": "tsx scripts/e2e-centre-based-exam.ts",
     "students:seed-demo": "tsx scripts/seed-demo-students.ts",
     "centres:simulate": "tsx scripts/centres-simulate.ts",
@@ -49,6 +51,8 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "0.4.3",
+    "@electric-sql/pglite-socket": "0.1.3",
     "@tailwindcss/node": "4.3.3",
     "@tailwindcss/oxide": "4.3.3",
     "@tailwindcss/turbopack": "4.3.3",

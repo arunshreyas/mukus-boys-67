@@ -4,7 +4,7 @@ interface Workstation {
   id: string;
   code: string;
   operationalStatus: string;
-  candidate: { id: string; fullName: string; rollNumber: string; attendanceStatus: string } | null;
+  candidate: { id: string; fullName: string; rollNumber: string; attendanceStatus: string; attemptStatus: string | null } | null;
 }
 
 interface Dashboard {
@@ -86,7 +86,7 @@ export function LocalOperatorConsole() {
           <button className={control} onClick={() => void run("export-sync")}>Export sync batch</button>
           <div className="overflow-auto">
             <table className="w-full text-left text-sm">
-              <thead><tr><th scope="col">Workstation</th><th scope="col">Status</th><th scope="col">Candidate</th><th scope="col">Attendance</th></tr></thead>
+              <thead><tr><th scope="col">Workstation</th><th scope="col">Status</th><th scope="col">Candidate</th><th scope="col">Attendance</th><th scope="col">Seat reassignment</th></tr></thead>
               <tbody>{dashboard.workstations.map((station) => (
                 <tr key={station.id} className="border-t border-zinc-800">
                   <td className="py-2">{station.code}</td><td>{station.operationalStatus}</td>
@@ -96,6 +96,27 @@ export function LocalOperatorConsole() {
                     onClick={() => void run("confirm", { candidateId: station.candidate?.id, attendanceStatus: "PRESENT" })}>
                     {station.candidate.attendanceStatus === "PRESENT" ? "Confirmed" : "Confirm identity and attendance"}
                   </button>}</td>
+                  <td>{station.candidate && !station.candidate.attemptStatus && (
+                    <form className="flex flex-wrap gap-2" onSubmit={(event) => {
+                      event.preventDefault();
+                      const form = new FormData(event.currentTarget);
+                      void run("reassign", {
+                        candidateId: station.candidate?.id,
+                        workstationId: form.get("workstation"),
+                        reason: form.get("reason"),
+                      });
+                    }}>
+                      <select name="workstation" aria-label={`New workstation for ${station.candidate.rollNumber}`} className={control} required>
+                        <option value="">Choose vacant seat</option>
+                        {dashboard.workstations.filter((vacant) => !vacant.candidate).map((vacant) =>
+                          <option key={vacant.id} value={vacant.id}>{vacant.code}</option>
+                        )}
+                      </select>
+                      <input name="reason" className={control} aria-label="Reason for reassignment"
+                        placeholder="Reason" minLength={5} maxLength={300} required />
+                      <button className={control}>Reassign</button>
+                    </form>
+                  )}</td>
                 </tr>
               ))}</tbody>
             </table>

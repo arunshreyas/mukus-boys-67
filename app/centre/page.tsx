@@ -12,7 +12,6 @@ import {
   Panel,
   SelectInput,
   StatusPill,
-  TextArea,
 } from "@/components/ui/Primitives";
 
 interface CentreInfo {
@@ -97,7 +96,8 @@ export default function CentrePortalPage() {
   const [distStatus, setDistStatus] = useState<string | null>(null);
   const [issuedCompactPayload, setIssuedCompactPayload] = useState<string | null>(null);
   const [rotatedSecretNotice, setRotatedSecretNotice] = useState<string | null>(null);
-  const [syncJsonInput, setSyncJsonInput] = useState("");
+  const [syncFile, setSyncFile] = useState<File | null>(null);
+  const [syncUploadPending, setSyncUploadPending] = useState(false);
   const [reassignSeatByCand, setReassignSeatByCand] = useState<Record<string, string>>({});
   const [feedback, setFeedback] = useState<{
     tone: "success" | "error" | "info";
@@ -298,31 +298,35 @@ export default function CentrePortalPage() {
   }
 
   async function handleUploadSync() {
-    if (!selectedExamId || !syncJsonInput.trim()) return;
+    if (!selectedExamId || !syncFile || syncUploadPending) return;
     setFeedback(null);
-    let parsed: unknown;
+    setSyncUploadPending(true);
     try {
-      parsed = JSON.parse(syncJsonInput);
-    } catch {
-      setFeedback({ tone: "error", message: "Invalid SyncBundle JSON payload." });
-      return;
+      const parsed: unknown = JSON.parse(await syncFile.text());
+      const res = await fetch(`/api/v1/centres/me/exams/${selectedExamId}/sync`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ bundle: parsed }),
+      });
+      const result = await res.json().catch(() => null);
+      if (!res.ok) {
+        setFeedback({ tone: "error", message: result?.error?.message ?? "Sync failed" });
+        return;
+      }
+      setSyncFile(null);
+      setFeedback({
+        tone: result.conflictCount > 0 ? "info" : "success",
+        message: `Sync batch ${result.batchId} (${result.status}): ${result.acceptedCount} accepted, ${result.duplicateCount} duplicate, ${result.conflictCount} conflicts.`,
+      });
+      await loadCentreExamData(selectedExamId);
+    } catch (error) {
+      setFeedback({
+        tone: "error",
+        message: error instanceof SyntaxError ? "The selected file is not a valid JSON batch." : "Sync interrupted. Retry with the same exported batch.",
+      });
+    } finally {
+      setSyncUploadPending(false);
     }
-    const res = await fetch(`/api/v1/centres/me/exams/${selectedExamId}/sync`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ bundle: parsed }),
-    });
-    const d = await res.json().catch(() => null);
-    if (!res.ok) {
-      setFeedback({ tone: "error", message: d?.error?.message ?? "Sync failed" });
-      return;
-    }
-    setSyncJsonInput("");
-    setFeedback({
-      tone: d.conflictCount > 0 ? "info" : "success",
-      message: `Sync batch ${d.batchId} (${d.status}): ${d.acceptedCount} accepted, ${d.duplicateCount} duplicate, ${d.conflictCount} conflicts.`,
-    });
-    await loadCentreExamData(selectedExamId);
   }
 
   const extConn = centre?.effectiveConnectivityStatus ?? centre?.connectivityStatus ?? "UNKNOWN";
@@ -580,14 +584,23 @@ export default function CentrePortalPage() {
         subtitle="Upload exported SyncBundle JSON once external internet returns; conflicts are flagged rather than silently overwritten."
       >
         <div className="space-y-4">
-          <TextArea
-            rows={4}
-            value={syncJsonInput}
-            onChange={(e) => setSyncJsonInput(e.target.value)}
-            placeholder='Paste exported CentreSyncBundle JSON from local LAN runtime ("/local/operator/export-sync")...'
+          <label className="block text-sm" htmlFor="centre-sync-batch">
+            Exported centre sync batch
+          </label>
+          <input
+            id="centre-sync-batch"
+            type="file"
+            accept=".json,application/json"
+            className="block w-full text-sm text-zinc-300 file:mr-3 file:rounded file:border-0 file:bg-zinc-800 file:px-3 file:py-2 file:text-zinc-100"
+            disabled={syncUploadPending}
+            onChange={(event) => {
+              setSyncFile(event.target.files?.[0] ?? null);
+              event.target.value = "";
+            }}
           />
-          <ActionButton variant="primary" onClick={handleUploadSync} disabled={!selectedExamId || !syncJsonInput.trim()}>
-            Upload &amp; reconcile offline submissions
+          {syncFile && <p className="text-sm text-zinc-400">{syncFile.name}</p>}
+          <ActionButton variant="primary" onClick={handleUploadSync} disabled={!selectedExamId || !syncFile || syncUploadPending}>
+            {syncUploadPending ? "Reconciling…" : "Upload and reconcile submissions"}
           </ActionButton>
 
           {syncRecords.length > 0 && (
