@@ -134,6 +134,40 @@ enum LeakCaseStatus {
   CLOSED
 }
 
+enum EnrollmentStatus {
+  REGISTERED
+  CONFIRMED
+  ALLOCATED
+  CANCELLED
+  ATTENDED
+  ABSENT
+  COMPLETED
+}
+
+enum AttemptStatus {
+  NOT_STARTED
+  IN_PROGRESS
+  SUBMITTED
+  AUTO_SUBMITTED
+  EVALUATED
+  CANCELLED
+}
+
+enum ResultEvaluationSource {
+  DIGITAL_AUTO
+  CENTRE_SUBMITTED_TOTAL
+  CENTRE_SUBMITTED_RESPONSES
+}
+
+enum ResultPublicationStatus {
+  PENDING_EVALUATION
+  EVALUATED
+  PENDING_REVIEW
+  APPROVED
+  PUBLISHED
+  WITHHELD
+}
+
 model Centre {
   id                    String                     @id @default(cuid())
   code                  String                     @unique
@@ -146,6 +180,8 @@ model Centre {
   connectivitySource    ConnectivitySource?
   connectivityUpdatedAt DateTime?
   offlineSince          DateTime?
+  capacity              Int                        @default(300)
+  reserveCopiesPolicy   Int                        @default(0)
   status                String                     @default("ACTIVE")
   createdAt             DateTime                   @default(now())
   updatedAt             DateTime                   @default(now()) @updatedAt
@@ -160,6 +196,7 @@ model Centre {
   paperDistributions    PaperDistribution[]
   releaseEnvelopes      ReleaseEnvelope[]
   releaseReceipts       CentreReleaseReceipt[]
+  physicalResultBatches PhysicalResultBatch[]
 
   @@index([status])
   @@index([connectivityStatus])
@@ -210,6 +247,7 @@ model Topic {
   createdAt   DateTime   @default(now())
 
   questions   Question[]
+  topicPerformances TopicPerformance[]
 }
 
 model ImportBatch {
@@ -363,6 +401,8 @@ model Exam {
   releaseEnvelopes         ReleaseEnvelope[]
   releaseEvents            ReleaseEvent[]
   releaseReceipts          CentreReleaseReceipt[]
+  physicalResultBatches    PhysicalResultBatch[]
+  resultPublications       ResultPublication[]
 
   @@index([status])
   @@index([createdBy])
@@ -398,6 +438,8 @@ model Paper {
   paperQuestions           PaperQuestion[]
   examAttempts             ExamAttempt[]
   encryptedPackage         EncryptedPaperPackage?
+  examEnrollments          ExamEnrollment[]
+  examResults              ExamResult[]
 
   @@unique([examId, centreId])
   @@index([examId, questionSetHash])
@@ -500,6 +542,8 @@ model StudentProfile {
   fullName         String
   registrationCode String    @unique
   institution      String?
+  academicGrade    String?
+  profileCompleted Boolean   @default(false)
   verifiedAt       DateTime?
   createdAt        DateTime  @default(now())
   updatedAt        DateTime  @default(now()) @updatedAt
@@ -508,69 +552,171 @@ model StudentProfile {
 }
 
 model ExamEnrollment {
-  id         String   @id @default(cuid())
-  studentId  String
-  examId     String
-  centreId   String?
-  status     String   @default("ENROLLED")
-  enrolledAt DateTime @default(now())
+  id               String           @id @default(cuid())
+  studentId        String
+  examId           String
+  centreId         String?
+  paperId          String?
+  deliveryMode     ExamMode         @default(DIGITAL)
+  status           String           @default("ENROLLED")
+  enrollmentStatus EnrollmentStatus @default(REGISTERED)
+  admissionRef     String?          @unique
+  attendanceStatus String?
+  attendedAt       DateTime?
+  allocatedAt      DateTime?
+  cancelledAt      DateTime?
+  enrolledAt       DateTime         @default(now())
 
-  student    User     @relation(fields: [studentId], references: [id], onDelete: Cascade)
-  exam       Exam     @relation(fields: [examId], references: [id], onDelete: Cascade)
-  centre     Centre?  @relation(fields: [centreId], references: [id], onDelete: SetNull)
+  student          User             @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  exam             Exam             @relation(fields: [examId], references: [id], onDelete: Cascade)
+  centre           Centre?          @relation(fields: [centreId], references: [id], onDelete: SetNull)
+  paper            Paper?           @relation(fields: [paperId], references: [id], onDelete: SetNull)
+  attempt          ExamAttempt?
+  result           ExamResult?
 
   @@unique([studentId, examId])
-  @@index([examId])
+  @@index([examId, deliveryMode, enrollmentStatus])
+  @@index([centreId])
 }
 
 model ExamAttempt {
-  id          String          @id @default(cuid())
-  studentId   String
-  examId      String
-  paperId     String?
-  status      String          @default("NOT_STARTED")
-  startedAt   DateTime?
-  deadline    DateTime?
-  submittedAt DateTime?
+  id               String             @id @default(cuid())
+  studentId        String
+  examId           String
+  enrollmentId     String?            @unique
+  paperId          String?
+  status           String             @default("NOT_STARTED")
+  attemptStatus    AttemptStatus      @default(NOT_STARTED)
+  startedAt        DateTime?
+  deadline         DateTime?
+  lastSavedAt      DateTime?
+  submittedAt      DateTime?
+  submissionReason String?
+  attemptVersion   Int                @default(1)
 
-  student     User            @relation(fields: [studentId], references: [id], onDelete: Cascade)
-  exam        Exam            @relation(fields: [examId], references: [id], onDelete: Cascade)
-  paper       Paper?          @relation(fields: [paperId], references: [id], onDelete: SetNull)
-  answers     StudentAnswer[]
-  result      ExamResult?
+  student          User               @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  exam             Exam               @relation(fields: [examId], references: [id], onDelete: Cascade)
+  enrollment       ExamEnrollment?    @relation(fields: [enrollmentId], references: [id], onDelete: SetNull)
+  paper            Paper?             @relation(fields: [paperId], references: [id], onDelete: SetNull)
+  answers          StudentAnswer[]
+  sessionEvents    ExamSessionEvent[]
+  result           ExamResult?
 
   @@unique([studentId, examId])
-  @@index([examId])
+  @@index([examId, attemptStatus])
 }
 
 model StudentAnswer {
-  id             String      @id @default(cuid())
-  attemptId      String
-  questionId     String
-  selectedOption String
-  answeredAt     DateTime    @default(now())
+  id              String      @id @default(cuid())
+  attemptId       String
+  questionId      String
+  questionVersion Int         @default(1)
+  selectedOption  String
+  markedForReview Boolean     @default(false)
+  revision        Int         @default(1)
+  answeredAt      DateTime    @default(now())
+  updatedAt       DateTime    @default(now()) @updatedAt
 
-  attempt        ExamAttempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
-  question       Question    @relation(fields: [questionId], references: [id])
+  attempt         ExamAttempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  question        Question    @relation(fields: [questionId], references: [id])
 
   @@unique([attemptId, questionId])
 }
 
 model ExamResult {
-  id          String      @id @default(cuid())
-  attemptId   String      @unique
-  studentId   String
+  id                String                  @id @default(cuid())
+  attemptId         String?                 @unique
+  enrollmentId      String?                 @unique
+  studentId         String
+  examId            String
+  paperId           String?
+  score             Int
+  maxScore          Int
+  correctCount      Int?
+  incorrectCount    Int?
+  unansweredCount   Int?
+  percentage        Float?
+  evaluationSource  ResultEvaluationSource  @default(DIGITAL_AUTO)
+  publicationStatus ResultPublicationStatus @default(EVALUATED)
+  evaluationVersion Int                     @default(1)
+  evaluatedAt       DateTime                @default(now())
+  publishedAt       DateTime?
+  createdAt         DateTime                @default(now())
+
+  attempt           ExamAttempt?            @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  enrollment        ExamEnrollment?         @relation(fields: [enrollmentId], references: [id], onDelete: SetNull)
+  student           User                    @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  exam              Exam                    @relation(fields: [examId], references: [id], onDelete: Cascade)
+  paper             Paper?                  @relation(fields: [paperId], references: [id], onDelete: SetNull)
+  topicPerformances TopicPerformance[]
+
+  @@unique([studentId, examId])
+  @@index([studentId, publicationStatus])
+  @@index([examId, publicationStatus])
+}
+
+model ExamSessionEvent {
+  id               String      @id @default(cuid())
+  attemptId        String
+  eventType        String
+  clientTimestamp  DateTime?
+  serverReceivedAt DateTime    @default(now())
+  metadata         Json?
+  reviewStatus     String      @default("UNREVIEWED")
+  reviewedBy       String?
+  reviewedAt       DateTime?
+
+  attempt          ExamAttempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+
+  @@index([attemptId, serverReceivedAt])
+}
+
+model TopicPerformance {
+  id                  String     @id @default(cuid())
+  resultId            String
+  topicId             String
+  questionsAttempted  Int
+  correctAnswers      Int
+  incorrectAnswers    Int
+  unansweredQuestions Int
+  score               Int
+  maxScore            Int
+
+  result              ExamResult @relation(fields: [resultId], references: [id], onDelete: Cascade)
+  topic               Topic      @relation(fields: [topicId], references: [id])
+
+  @@unique([resultId, topicId])
+}
+
+model PhysicalResultBatch {
+  id               String   @id @default(cuid())
+  examId           String
+  centreId         String
+  uploadedBy       String
+  uploadedAt       DateTime @default(now())
+  validationStatus String
+  processingStatus String
+  resultCount      Int      @default(0)
+  validationErrors Json?
+  reviewStatus     String   @default("PENDING_REVIEW")
+
+  exam             Exam     @relation(fields: [examId], references: [id], onDelete: Cascade)
+  centre           Centre   @relation(fields: [centreId], references: [id], onDelete: Cascade)
+
+  @@index([examId, centreId])
+}
+
+model ResultPublication {
+  id          String   @id @default(cuid())
   examId      String
-  score       Int
-  maxScore    Int
-  publishedAt DateTime?
-  createdAt   DateTime    @default(now())
+  status      String
+  publishedBy String
+  publishedAt DateTime @default(now())
+  version     Int      @default(1)
 
-  attempt     ExamAttempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
-  student     User        @relation(fields: [studentId], references: [id], onDelete: Cascade)
-  exam        Exam        @relation(fields: [examId], references: [id], onDelete: Cascade)
+  exam        Exam     @relation(fields: [examId], references: [id], onDelete: Cascade)
 
-  @@index([studentId, examId])
+  @@index([examId, version])
 }
 
 model GenerationJob {
