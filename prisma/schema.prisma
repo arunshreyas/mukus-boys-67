@@ -8,7 +8,7 @@ datasource db {
 }
 
 enum UserRole {
-  ADMIN
+  ADMIN // Legacy historical read-only compatibility (retired; zero operational permissions)
   SETTER
   TRUSTEE
   CENTRE_OPERATOR
