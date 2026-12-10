@@ -2,7 +2,8 @@ import crypto from "node:crypto";
 import { NextResponse } from "next/server";
 import { startRequestTelemetry } from "@/lib/audit/request-logger";
 import { requireRole } from "@/lib/auth/auth-service";
-import { handleApiError } from "@/lib/validation/api";
+import { prisma } from "@/lib/db/prisma";
+import { apiError, handleApiError } from "@/lib/validation/api";
 import {
   PublicationError,
   publishExamResults,
@@ -17,6 +18,24 @@ export async function POST(
   const { id: examId } = await context.params;
   try {
     const actor = await requireRole("TRUSTEE");
+    const exam = await prisma.exam.findUnique({ where: { id: examId }, select: { endTime: true } });
+    if (!exam) return apiError(404, "EXAM_NOT_FOUND", "Examination not found", requestId);
+    if (new Date() < exam.endTime) {
+      return apiError(409, "EXAM_IN_PROGRESS", "Results can be published after the examination ends", requestId);
+    }
+    const pendingCentre = await prisma.examCentre.findFirst({
+      where: {
+        examId,
+        centre: {
+          examCandidates: { some: { examId, eligibilityStatus: "ELIGIBLE" } },
+          centreExamRuntimes: { none: { examId, status: "SYNCED" } },
+        },
+      },
+      select: { id: true },
+    });
+    if (pendingCentre) {
+      return apiError(409, "CENTRE_SYNC_PENDING", "Wait for confirmed synchronisation from centres with eligible candidates", requestId);
+    }
     const result = await publishExamResults({
       examId,
       actorId: actor.id,

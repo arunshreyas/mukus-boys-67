@@ -65,14 +65,8 @@ export default function TrusteeExamsPage() {
   const [releaseLocal, setReleaseLocal] = useState(() =>
     toLocalDatetimeInput(new Date(Date.now() + 4 * 3600_000))
   );
-  const [reportingLocal, setReportingLocal] = useState(() =>
-    toLocalDatetimeInput(new Date(Date.now() + 4.25 * 3600_000))
-  );
   const [startLocal, setStartLocal] = useState(() =>
     toLocalDatetimeInput(new Date(Date.now() + 4.5 * 3600_000))
-  );
-  const [endLocal, setEndLocal] = useState(() =>
-    toLocalDatetimeInput(new Date(Date.now() + 7.5 * 3600_000))
   );
   const [durationMinutes, setDurationMinutes] = useState("180");
   const [instructions, setInstructions] = useState("");
@@ -95,38 +89,12 @@ export default function TrusteeExamsPage() {
     setFeedback(null);
 
     const releaseDate = new Date(releaseLocal);
-    const reportingDate = new Date(reportingLocal);
     const startDate = new Date(startLocal);
-    const endDate = new Date(endLocal);
     const duration = Number(durationMinutes);
 
-    if (
-      Number.isNaN(releaseDate.getTime()) ||
-      Number.isNaN(reportingDate.getTime()) ||
-      Number.isNaN(startDate.getTime()) ||
-      Number.isNaN(endDate.getTime())
-    ) {
-      setFeedback({ tone: "error", message: "Please enter valid local release, reporting, start, and end date/times." });
-      return;
-    }
-    if (reportingDate.getTime() > startDate.getTime()) {
-      setFeedback({ tone: "error", message: "Candidate reporting time must be earlier than or equal to start time." });
-      return;
-    }
-    if (releaseDate.getTime() > startDate.getTime()) {
-      setFeedback({ tone: "error", message: "Release time must be earlier than or equal to sitting start time." });
-      return;
-    }
-    if (endDate.getTime() <= startDate.getTime()) {
-      setFeedback({ tone: "error", message: "Sitting end time must be after sitting start time." });
-      return;
-    }
-    const windowMins = (endDate.getTime() - startDate.getTime()) / 60_000;
-    if (windowMins < duration) {
-      setFeedback({
-        tone: "error",
-        message: `Sitting window (${Math.round(windowMins)} min) must be at least exam duration (${duration} min).`,
-      });
+    if (!Number.isFinite(releaseDate.getTime()) || !Number.isFinite(startDate.getTime()) ||
+        releaseDate >= startDate || !Number.isInteger(duration) || duration < 15 || duration > 600) {
+      setFeedback({ tone: "error", message: "Enter a release time before the sitting start and a duration of 15–600 minutes." });
       return;
     }
 
@@ -140,10 +108,8 @@ export default function TrusteeExamsPage() {
           description: description.trim() || undefined,
           instructions: instructions.trim() || undefined,
           deliveryMode: "DIGITAL",
-          reportingTime: reportingDate.toISOString(),
           releaseTime: releaseDate.toISOString(),
           startTime: startDate.toISOString(),
-          endTime: endDate.toISOString(),
           durationMinutes: duration,
         }),
       });
@@ -157,45 +123,9 @@ export default function TrusteeExamsPage() {
       setInstructions("");
       setFeedback({
         tone: "success",
-        message: `National examination scheduled (${d.id}) with ${d.assignedCentresCount ?? 500} centres. Automated preparation queued for T - 3h.`,
+        message: `National examination scheduled (${d.id}) with ${d.assignedCentresCount ?? 500} centres. Preparation queued for ${new Date(d.generationStartAt).toLocaleString()}.`,
       });
       await loadExams();
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function assign500Centres(examId: string) {
-    setBusy(true);
-    setFeedback(null);
-    try {
-      const res = await fetch(`/api/v1/exams/${examId}/centres`, { method: "POST" });
-      const d = await res.json().catch(() => null);
-      if (!res.ok) setFeedback({ tone: "error", message: d?.error?.message ?? "Centre assignment failed" });
-      else {
-        setFeedback({ tone: "success", message: `Assigned ${d.totalActiveCentres} centres (${d.assignedAdded} new).` });
-        await loadExams();
-      }
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function scheduleGeneration(examId: string) {
-    setBusy(true);
-    setFeedback(null);
-    try {
-      const res = await fetch(`/api/v1/exams/${examId}/schedule`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({}),
-      });
-      const d = await res.json().catch(() => null);
-      if (!res.ok) setFeedback({ tone: "error", message: d?.error?.message ?? "Schedule failed" });
-      else {
-        setFeedback({ tone: "success", message: `Generation job scheduled (${d.job?.id ?? "OK"}).` });
-        await loadExams();
-      }
     } finally {
       setBusy(false);
     }
@@ -279,7 +209,7 @@ export default function TrusteeExamsPage() {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
             <div>
               <FieldLabel htmlFor="ex-rel">Authorised release ({timeZoneLabel})</FieldLabel>
               <TextInput
@@ -287,16 +217,6 @@ export default function TrusteeExamsPage() {
                 type="datetime-local"
                 value={releaseLocal}
                 onChange={(e) => setReleaseLocal(e.target.value)}
-                required
-              />
-            </div>
-            <div>
-              <FieldLabel htmlFor="ex-rep">Candidate reporting ({timeZoneLabel})</FieldLabel>
-              <TextInput
-                id="ex-rep"
-                type="datetime-local"
-                value={reportingLocal}
-                onChange={(e) => setReportingLocal(e.target.value)}
                 required
               />
             </div>
@@ -311,22 +231,12 @@ export default function TrusteeExamsPage() {
               />
             </div>
             <div>
-              <FieldLabel htmlFor="ex-end">Sitting end ({timeZoneLabel})</FieldLabel>
-              <TextInput
-                id="ex-end"
-                type="datetime-local"
-                value={endLocal}
-                onChange={(e) => setEndLocal(e.target.value)}
-                required
-              />
-            </div>
-            <div>
               <FieldLabel htmlFor="ex-dur">Duration (minutes)</FieldLabel>
               <TextInput
                 id="ex-dur"
                 type="number"
-                min={30}
-                max={360}
+                min={15}
+                max={600}
                 value={durationMinutes}
                 onChange={(e) => setDurationMinutes(e.target.value)}
                 required
@@ -361,7 +271,7 @@ export default function TrusteeExamsPage() {
               Fixed policy: 90 questions · 9/topic · max 6/setter · fairness &le; 0.5 · 3-of-5 trustees
             </span>
             <ActionButton type="submit" variant="primary" disabled={busy}>
-              Create examination
+              Schedule examination
             </ActionButton>
           </div>
         </form>
@@ -449,29 +359,11 @@ export default function TrusteeExamsPage() {
                   </div>
 
                   <div className="flex flex-wrap gap-2 pt-1">
-                    {ex.status === "DRAFT" && (
-                      <>
-                        <ActionButton
-                          variant="secondary"
-                          disabled={busy}
-                          onClick={() => assign500Centres(ex.id)}
-                        >
-                          Assign 500 centres
-                        </ActionButton>
-                        <ActionButton
-                          variant="secondary"
-                          disabled={busy}
-                          onClick={() => scheduleGeneration(ex.id)}
-                        >
-                          Schedule generation
-                        </ActionButton>
-                      </>
-                    )}
                     <Link
                       href={`/trustee/exams/${ex.id}`}
                       className="inline-flex items-center rounded-md border border-[#FAFAFA]/40 bg-[#18181B] px-3 py-1.5 text-[12px] font-medium text-[#FAFAFA] hover:bg-[#1F1F23]"
                     >
-                      Exam detail cockpit
+                      Examination overview
                     </Link>
                     <Link
                       href={`/trustee/generation?examId=${ex.id}`}

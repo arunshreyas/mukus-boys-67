@@ -34,8 +34,10 @@ interface ExamDetailResponse {
   fairnessThreshold: number;
   requiredTrusteeApprovals: number;
   frozenAt: string | null;
+  generationJobs?: Array<{ status: string; scheduledFor: string }>;
   _count: {
     papers: number;
+    encryptedPackages: number;
     examCentres: number;
     generationRuns: number;
   };
@@ -92,6 +94,8 @@ interface ReadinessResponse {
     evaluatedResultsCount: number;
     publishedResultsCount: number;
     pendingOfflineSyncCount: number;
+    rosteredCentres: number;
+    syncedRosteredCentres: number;
   };
 }
 
@@ -121,13 +125,6 @@ export default function TrusteeExamDetailPage() {
   const [readiness, setReadiness] = useState<ReadinessResponse | null>(null);
   const [iHaveApproved, setIHaveApproved] = useState(false);
   const [fairness, setFairness] = useState<FairnessRow[]>([]);
-  const [resultsSummary, setResultsSummary] = useState<{
-    enrolledCount: number;
-    submittedAttempts: number;
-    totalResults: number;
-    publishedCount: number;
-    averageScore: number | null;
-  } | null>(null);
   const [audits, setAudits] = useState<AuditEntry[]>([]);
   const [incidents, setIncidents] = useState<
     Array<{ id: string; incidentType: string; severity: string; status: string; description: string }>
@@ -157,11 +154,10 @@ export default function TrusteeExamDetailPage() {
   const loadAll = useCallback(async () => {
     setLoading(true);
     try {
-      const [exRes, rdRes, fnRes, rsRes, auRes, inRes, trRes, candRes] = await Promise.all([
+      const [exRes, rdRes, fnRes, auRes, inRes, trRes, candRes] = await Promise.all([
         fetch(`/api/v1/exams/${examId}`),
         fetch(`/api/v1/exams/${examId}/release-readiness`),
         fetch(`/api/v1/exams/${examId}/fairness`),
-        fetch(`/api/v1/exams/${examId}/results`),
         fetch(`/api/v1/audit?page=1&pageSize=12`),
         fetch(`/api/v1/incidents?page=1&pageSize=10`),
         fetch(`/api/v1/trustee/overview`),
@@ -172,10 +168,6 @@ export default function TrusteeExamDetailPage() {
       if (fnRes.ok) {
         const d = await fnRes.json();
         setFairness(d.reports ?? []);
-      }
-      if (rsRes.ok) {
-        const d = await rsRes.json();
-        setResultsSummary(d.summary ?? null);
       }
       if (auRes.ok) {
         const d = await auRes.json();
@@ -227,8 +219,22 @@ export default function TrusteeExamDetailPage() {
   }
 
   useEffect(() => {
-    const t = setTimeout(() => void loadAll(), 0);
-    return () => clearTimeout(t);
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout>;
+    async function poll() {
+      try {
+        await loadAll();
+      } catch {
+        // Preserve the latest confirmed data while the connection recovers.
+      } finally {
+        if (!stopped) timer = setTimeout(poll, 15_000);
+      }
+    }
+    timer = setTimeout(poll, 0);
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+    };
   }, [loadAll]);
 
   async function runPostAction(path: string, label: string, bodyObj: Record<string, unknown> = {}) {
@@ -276,6 +282,22 @@ export default function TrusteeExamDetailPage() {
     ["ENCRYPTED", "DISTRIBUTED"].includes(exam.status) &&
     Boolean(readiness?.commitment?.commitmentHash);
 
+  const centreStats = readiness?.centreExamStats;
+  const serverTime = readiness ? Date.parse(readiness.serverTime) : 0;
+  const examEnded = serverTime >= Date.parse(exam.endTime);
+  const hasUnpublishedResults = (centreStats?.evaluatedResultsCount ?? 0) > (centreStats?.publishedResultsCount ?? 0);
+  const readyToPublish = examEnded && centreStats?.pendingOfflineSyncCount === 0 && hasUnpublishedResults;
+  let stage = exam.status;
+  if (exam.generationJobs?.[0]?.status === "FAILED") stage = "FAILED";
+  else if (exam.status === "DISTRIBUTED") stage = readiness?.thresholdReached ? "Awaiting release" : "Awaiting approvals";
+  else if (exam.status === "RELEASED" || exam.status === "IN_PROGRESS") {
+    if (!examEnded) stage = serverTime >= Date.parse(exam.startTime) ? "In progress" : "Released";
+    else if (centreStats?.pendingOfflineSyncCount) stage = "Awaiting synchronisation";
+    else if (readyToPublish) stage = "Ready for publication";
+    else if ((centreStats?.publishedResultsCount ?? 0) > 0) stage = "Completed";
+    else if ((centreStats?.submittedAttemptsCount ?? 0) > (centreStats?.evaluatedResultsCount ?? 0)) stage = "Evaluating";
+  }
+
   return (
     <div className="space-y-8">
       <PageHeader
@@ -284,18 +306,6 @@ export default function TrusteeExamDetailPage() {
         description={exam.description ?? `Examination ID ${exam.id}`}
         actions={
           <div className="flex flex-wrap gap-2">
-            <Link
-              href={`/trustee/generation?examId=${exam.id}`}
-              className="rounded-md border border-[#27272A] bg-[#18181B] px-3 py-2 text-[12px] font-medium text-[#FAFAFA] hover:bg-[#1F1F23]"
-            >
-              Generation &amp; Fairness
-            </Link>
-            <Link
-              href={`/trustee/release?examId=${exam.id}`}
-              className="rounded-md border border-[#27272A] bg-[#18181B] px-3 py-2 text-[12px] font-medium text-[#FAFAFA] hover:bg-[#1F1F23]"
-            >
-              Distribution &amp; Release
-            </Link>
             <Link
               href={`/trustee/results?examId=${exam.id}`}
               className="rounded-md border border-[#27272A] bg-[#18181B] px-3 py-2 text-[12px] font-medium text-[#FAFAFA] hover:bg-[#1F1F23]"
@@ -320,23 +330,13 @@ export default function TrusteeExamDetailPage() {
       <Panel
         title="Automated national examination lifecycle"
         subtitle="Generation, IRT fairness, commitment freezing, AES-256-GCM encryption, and 500-centre distribution run automatically on schedule. Trustee approvals and result publication remain explicit authorised human actions."
-        rightSlot={<StatusPill label={exam.status} tone={exam.status === "FAILED" || exam.status === "CANCELLED" ? "danger" : "success"} />}
+        rightSlot={<StatusPill label={stage} tone={stage === "FAILED" || stage === "CANCELLED" ? "danger" : "success"} />}
       >
-        <LifecycleTimeline status={exam.status} />
+        <LifecycleTimeline status={exam.generationJobs?.[0]?.status === "FAILED" ? "FAILED" : exam.status} />
+        {exam.generationJobs?.[0]?.status === "FAILED" && (
+          <FeedbackBanner tone="error" message="Automated preparation stopped. Review the preparation failure in the audit trail before scheduling another sitting." />
+        )}
         <div className="mt-5 flex flex-wrap items-center gap-2 border-t border-[#27272A] pt-4">
-          {["DRAFT", "SCHEDULED", "FAILED", "GENERATED", "VALIDATED", "FROZEN", "ENCRYPTED"].includes(exam.status) && (
-            <ActionButton
-              variant="primary"
-              disabled={busy}
-              onClick={() =>
-                runPostAction("/api/v1/scheduler/run", "Run / retry automated preparation", {
-                  examId: exam.id,
-                })
-              }
-            >
-              {exam.status === "FAILED" ? "Retry failed preparation" : "Run automated preparation now"}
-            </ActionButton>
-          )}
           {canCastVote && readiness?.commitment?.commitmentHash && (
             <ActionButton
               variant="primary"
@@ -358,7 +358,7 @@ export default function TrusteeExamDetailPage() {
           >
             Snapshot centre connectivity
           </ActionButton>
-          {(resultsSummary?.submittedAttempts ?? 0) > 0 && (
+          {readyToPublish && (
             <ActionButton
               variant="secondary"
               disabled={busy}
@@ -396,13 +396,13 @@ export default function TrusteeExamDetailPage() {
         />
         <MetricTile
           label="Distribution Progress"
-          value={`${Object.values(readiness?.distributionCounts ?? {}).reduce((a, b) => a + b, 0)}/500`}
+          value={`${exam._count.encryptedPackages}/500 encrypted`}
           hint={`Verified: ${readiness?.distributionCounts?.VERIFIED ?? 0} · Downloaded: ${readiness?.distributionCounts?.DOWNLOADED ?? 0} · Avail: ${readiness?.distributionCounts?.AVAILABLE ?? 0}`}
         />
         <MetricTile
           label="Trustee Quorum & TTA"
-          value={`${readiness?.approvalCount ?? 0}/${readiness?.requiredApprovals ?? exam.requiredTrusteeApprovals} · ${readiness?.tta ? readiness.tta.status : "LOCKED"}`}
-          hint={readiness?.commitmentVerification?.verified ? "Ed25519 manifest verified" : "Awaiting freeze commitment"}
+          value={`${readiness?.approvalCount ?? 0}/5 · ${readiness?.tta ? readiness.tta.status : "LOCKED"}`}
+          hint={`${exam.requiredTrusteeApprovals} required · ${readiness?.commitmentVerification?.verified ? "Signed commitment verified" : "Awaiting commitment"}`}
         />
       </div>
 
@@ -430,6 +430,19 @@ export default function TrusteeExamDetailPage() {
           label="Workstations & Seats"
           value={`${readiness?.centreExamStats?.registeredCandidatesCount ?? 0} / ${readiness?.centreExamStats?.totalSeats?.toLocaleString() ?? "25,000"}`}
           hint={`${readiness?.centreExamStats?.registeredWorkstationsCount?.toLocaleString() ?? "25,000"} PCs · ${readiness?.centreExamStats?.activeSessionsCount ?? 0} live · ${readiness?.centreExamStats?.pendingOfflineSyncCount ?? 0} sync pending`}
+        />
+      </div>
+
+      <div className="grid grid-cols-2 gap-4">
+        <MetricTile
+          label="Centre synchronisation"
+          value={centreStats ? `${centreStats.syncedRosteredCentres}/${centreStats.rosteredCentres}` : "Awaiting data"}
+          hint="Confirmed central receipts from centres with eligible candidates"
+        />
+        <MetricTile
+          label="Evaluation"
+          value={centreStats ? `${centreStats.evaluatedResultsCount}/${centreStats.submittedAttemptsCount}` : "Awaiting data"}
+          hint={`${centreStats?.publishedResultsCount ?? 0} results published`}
         />
       </div>
 
@@ -512,7 +525,7 @@ export default function TrusteeExamDetailPage() {
         >
           {fairness.length === 0 ? (
             <div className="text-[13px] text-[#A1A1AA]">
-              No fairness report generated yet. Trigger paper generation above.
+              Awaiting the scheduled preparation job.
             </div>
           ) : (
             <div className="overflow-x-auto">

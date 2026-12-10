@@ -12,9 +12,10 @@ import { encryptExamPapers } from "@/services/crypto/paper-package";
 import { prepareExamDistribution } from "@/services/distribution/distribution-service";
 
 export function computeDefaultScheduleTargets(releaseTime: Date) {
+  const demoSchedule = process.env.NODE_ENV !== "production" && process.env.EXAM_DEMO_SCHEDULE === "1";
   return {
-    generationStartAt: new Date(releaseTime.getTime() - 3 * 3600_000),
-    distributionDeadline: new Date(releaseTime.getTime() - 30 * 60_000),
+    generationStartAt: new Date(releaseTime.getTime() - (demoSchedule ? 5 * 60_000 : 3 * 3600_000)),
+    distributionDeadline: new Date(releaseTime.getTime() - (demoSchedule ? 60_000 : 30 * 60_000)),
   };
 }
 
@@ -53,7 +54,7 @@ export async function scheduleExamGeneration(params: {
 
   const defaults = computeDefaultScheduleTargets(exam.releaseTime);
   const scheduledFor = params.scheduledFor ?? exam.generationStartAt ?? defaults.generationStartAt;
-  const randomSeed = params.seed ?? `sched-${params.examId}-${Date.now()}`;
+  const randomSeed = params.seed ?? crypto.randomBytes(32).toString("hex");
 
   const [updatedExam, job] = await prisma.$transaction([
     prisma.exam.update({
@@ -97,16 +98,14 @@ export async function runDueGenerationJobs(params: {
 } = {}) {
   const limit = params.limit ?? 5;
   const actorId = params.actorId ?? "SYSTEM_SCHEDULER";
-  const actorRole = params.actorRole ?? "TRUSTEE";
+  const actorRole = params.actorRole ?? "SYSTEM";
   const now = new Date();
 
   const candidates = await prisma.generationJob.findMany({
     where: {
-      ...(params.examId ? { examId: params.examId } : { scheduledFor: { lte: now } }),
-      OR: [
-        { status: "PENDING" },
-        { status: "FAILED" },
-      ],
+      ...(params.examId ? { examId: params.examId } : {}),
+      scheduledFor: { lte: now },
+      status: "PENDING",
     },
     orderBy: { scheduledFor: "asc" },
     take: limit,
@@ -141,10 +140,14 @@ export async function runDueGenerationJobs(params: {
     try {
       let currentExam = await prisma.exam.findUnique({
         where: { id: job.examId },
-        select: { id: true, status: true, distributionDeadline: true },
+        select: { id: true, status: true, releaseTime: true },
       });
       if (!currentExam) {
         throw new LifecycleError(422, "EXAM_NOT_FOUND", "Examination not found");
+      }
+
+      if (currentExam.releaseTime <= new Date() && currentExam.status !== "DISTRIBUTED") {
+        throw new LifecycleError(409, "PREPARATION_WINDOW_CLOSED", "Preparation did not complete before authorised release time");
       }
 
       let generationRunId: string | undefined = job.generationRunId ?? undefined;
@@ -180,12 +183,19 @@ export async function runDueGenerationJobs(params: {
       }
 
       if (currentExam.status === "ENCRYPTED") {
+        if (currentExam.releaseTime <= new Date()) {
+          throw new LifecycleError(409, "PREPARATION_WINDOW_CLOSED", "Preparation did not complete before authorised release time");
+        }
         await prepareExamDistribution({
           examId: job.examId,
           actorId,
           requestId,
         });
         currentExam = { ...currentExam, status: "DISTRIBUTED" };
+      }
+
+      if (currentExam.status !== "DISTRIBUTED") {
+        throw new LifecycleError(409, "UNEXPECTED_PREPARATION_STATE", `Cannot complete preparation from ${currentExam.status}`);
       }
 
       await prisma.generationJob.update({
@@ -213,6 +223,16 @@ export async function runDueGenerationJobs(params: {
           status: "FAILED",
           lastError: msg.slice(0, 1000),
         },
+      });
+      await recordAuditEvent({
+        requestId,
+        actorId,
+        actorRole,
+        action: "EXAM_PREPARATION_FAILED",
+        resourceType: "Exam",
+        resourceId: job.examId,
+        outcome: "DENIED",
+        reasonCode: err instanceof LifecycleError ? err.code : "PREPARATION_ERROR",
       });
       results.push({
         jobId: job.id,

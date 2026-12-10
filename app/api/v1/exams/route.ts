@@ -4,6 +4,7 @@ import { recordAuditEvent } from "@/lib/audit/audit-log";
 import { startRequestTelemetry } from "@/lib/audit/request-logger";
 import { requireAnyRole, requirePermission } from "@/lib/auth/auth-service";
 import { prisma } from "@/lib/db/prisma";
+import { computeDefaultScheduleTargets } from "@/services/scheduler/generation-scheduler";
 import { apiError, createExamSchema, handleApiError } from "@/lib/validation/api";
 
 export async function GET(req: NextRequest) {
@@ -90,7 +91,6 @@ export async function POST(req: NextRequest) {
     const {
       releaseTime,
       startTime,
-      endTime,
       reportingTime,
       instructions,
       registrationOpenAt,
@@ -98,11 +98,12 @@ export async function POST(req: NextRequest) {
       generationStartAt,
       distributionDeadline,
     } = parsed.data;
-    if (!(releaseTime <= startTime && startTime < endTime)) {
+    const endTime = new Date(startTime.getTime() + parsed.data.durationMinutes * 60_000);
+    if (!(new Date() < releaseTime && releaseTime <= startTime && startTime < endTime)) {
       return apiError(
         422,
         "INVALID_EXAM_SCHEDULE",
-        "Exam must satisfy releaseTime <= startTime < endTime",
+        "Exam must satisfy now < release time ≤ start time < end time",
         requestId
       );
     }
@@ -118,8 +119,12 @@ export async function POST(req: NextRequest) {
       return apiError(422, "INVALID_REGISTRATION_WINDOW", "registrationOpenAt must precede registrationCloseAt", requestId);
     }
 
-    const genTarget = generationStartAt ?? new Date(releaseTime.getTime() - 3 * 3600_000);
-    const distTarget = distributionDeadline ?? new Date(releaseTime.getTime() - 30 * 60_000);
+    const defaults = computeDefaultScheduleTargets(releaseTime);
+    const genTarget = generationStartAt ?? defaults.generationStartAt;
+    const distTarget = distributionDeadline ?? defaults.distributionDeadline;
+    if (!(genTarget < distTarget && new Date() < distTarget && distTarget < releaseTime)) {
+      return apiError(422, "INVALID_PREPARATION_WINDOW", "Preparation must precede the distribution deadline and authorised release", requestId);
+    }
     const composedDescription = [
       parsed.data.description?.trim(),
       reportingTime ? `Reporting time: ${reportingTime.toISOString()}` : null,
@@ -129,6 +134,13 @@ export async function POST(req: NextRequest) {
       .join("\n\n") || null;
 
     const { exam, assignedCentresCount, jobId } = await prisma.$transaction(async (tx) => {
+      const activeCentres = await tx.centre.findMany({
+        where: { status: "ACTIVE" },
+        select: { id: true },
+      });
+      if (activeCentres.length !== 500) {
+        return { assignedCentresCount: activeCentres.length };
+      }
       const created = await tx.exam.create({
         data: {
           name: parsed.data.name,
@@ -149,34 +161,30 @@ export async function POST(req: NextRequest) {
         },
       });
 
-      const activeCentres = await tx.centre.findMany({
-        where: { status: "ACTIVE" },
-        select: { id: true },
+      await tx.examCentre.createMany({
+        data: activeCentres.map((centre) => ({
+          examId: created.id,
+          centreId: centre.id,
+          assignmentStatus: "ASSIGNED",
+        })),
       });
-
-      if (activeCentres.length > 0) {
-        await tx.examCentre.createMany({
-          data: activeCentres.map((c) => ({
-            examId: created.id,
-            centreId: c.id,
-            assignmentStatus: "ASSIGNED",
-          })),
-          skipDuplicates: true,
-        });
-      }
 
       const job = await tx.generationJob.create({
         data: {
           examId: created.id,
           status: "PENDING",
           scheduledFor: genTarget,
-          randomSeed: `sched-${created.id}-${Date.now()}`,
+          randomSeed: crypto.randomBytes(32).toString("hex"),
           createdBy: actor.id,
         },
       });
 
       return { exam: created, assignedCentresCount: activeCentres.length, jobId: job.id };
     });
+
+    if (!exam) {
+      return apiError(422, "INVALID_CENTRE_COUNT", `Expected 500 active centres, found ${assignedCentresCount}`, requestId);
+    }
 
     await recordAuditEvent({
       requestId,

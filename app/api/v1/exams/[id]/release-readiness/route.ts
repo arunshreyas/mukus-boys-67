@@ -85,7 +85,8 @@ export async function GET(
       submittedCandidateAttemptsCount,
       candidateEvaluatedCount,
       candidatePublishedCount,
-      pendingOfflineSyncCount,
+      rosteredCentres,
+      syncedRosteredCentres,
     ] = await Promise.all([
       prisma.paperDistribution.groupBy({
         by: ["status"],
@@ -139,8 +140,15 @@ export async function GET(
       }),
       prisma.candidateResult.count({ where: { examId } }),
       prisma.candidateResult.count({ where: { examId, publicationStatus: "PUBLISHED" } }),
+      prisma.examCentre.count({
+        where: { examId, centre: { examCandidates: { some: { examId, eligibilityStatus: "ELIGIBLE" } } } },
+      }),
       prisma.centreExamRuntime.count({
-        where: { examId, status: { in: ["PRE_STAGED", "UNLOCKED", "EXAM_ACTIVE", "SYNC_PENDING"] } },
+        where: {
+          examId,
+          status: "SYNCED",
+          centre: { examCandidates: { some: { examId, eligibilityStatus: "ELIGIBLE" } } },
+        },
       }),
     ]);
 
@@ -303,7 +311,9 @@ export async function GET(
         submittedAttemptsCount: submittedCandidateAttemptsCount,
         evaluatedResultsCount: candidateEvaluatedCount,
         publishedResultsCount: candidatePublishedCount,
-        pendingOfflineSyncCount,
+        pendingOfflineSyncCount: rosteredCentres - syncedRosteredCentres,
+        rosteredCentres,
+        syncedRosteredCentres,
       },
       blockers,
       readyToRelease: blockers.length === 0,

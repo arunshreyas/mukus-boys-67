@@ -24,7 +24,14 @@ export async function GET(
     const exam = await prisma.exam.findUnique({
       where: { id },
       include: {
-        _count: { select: { papers: true, examCentres: true, generationRuns: true } },
+        _count: { select: { papers: true, examCentres: true, generationRuns: true, encryptedPackages: true } },
+        ...(actor.role === "TRUSTEE" ? {
+          generationJobs: {
+            select: { status: true, scheduledFor: true },
+            orderBy: { createdAt: "desc" as const },
+            take: 1,
+          },
+        } : {}),
       },
     });
     if (!exam) {
