@@ -9,6 +9,7 @@ export async function completeStudentRegistration(params: {
   fullName: string;
   registrationCode: string;
   institution?: string;
+  academicGrade?: string;
   requestId?: string;
 }) {
   const requestId = params.requestId ?? crypto.randomUUID();
@@ -82,6 +83,8 @@ export async function completeStudentRegistration(params: {
         fullName: params.fullName.trim(),
         registrationCode: regCodeNorm,
         institution: params.institution?.trim() || null,
+        academicGrade: params.academicGrade?.trim() || null,
+        profileCompleted: true,
         verifiedAt: now,
       },
       create: {
@@ -89,6 +92,8 @@ export async function completeStudentRegistration(params: {
         fullName: params.fullName.trim(),
         registrationCode: regCodeNorm,
         institution: params.institution?.trim() || null,
+        academicGrade: params.academicGrade?.trim() || null,
+        profileCompleted: true,
         verifiedAt: now,
       },
     });
@@ -136,16 +141,77 @@ export async function getStudentMeSummary(studentUserId: string) {
     }),
     // Only expose published results; never expose unpublished results or answer keys
     prisma.examResult.findMany({
-      where: { studentId: studentUserId, publishedAt: { not: null } },
+      where: {
+        studentId: studentUserId,
+        publicationStatus: "PUBLISHED",
+        publishedAt: { not: null },
+      },
       select: {
         id: true,
         examId: true,
         score: true,
         maxScore: true,
+        percentage: true,
+        evaluationSource: true,
         publishedAt: true,
       },
     }),
   ]);
 
   return { profile, enrollments, publishedResults };
+}
+
+export async function updateStudentProfile(params: {
+  studentUserId: string;
+  fullName?: string;
+  institution?: string | null;
+  academicGrade?: string | null;
+  requestId?: string;
+}) {
+  const requestId = params.requestId ?? crypto.randomUUID();
+  const existing = await prisma.studentProfile.findUnique({
+    where: { userId: params.studentUserId },
+  });
+  if (!existing) {
+    throw new AuthError(404, "PROFILE_NOT_FOUND", "Student profile not found");
+  }
+
+  const nextFullName = params.fullName?.trim() || existing.fullName;
+  const nextInstitution =
+    params.institution === undefined
+      ? existing.institution
+      : params.institution?.trim() || null;
+  const nextGrade =
+    params.academicGrade === undefined
+      ? existing.academicGrade
+      : params.academicGrade?.trim() || null;
+  const profileCompleted = Boolean(nextFullName && existing.registrationCode);
+
+  const [updated] = await prisma.$transaction([
+    prisma.studentProfile.update({
+      where: { userId: params.studentUserId },
+      data: {
+        fullName: nextFullName,
+        institution: nextInstitution,
+        academicGrade: nextGrade,
+        profileCompleted,
+      },
+    }),
+    prisma.user.update({
+      where: { id: params.studentUserId },
+      data: { name: nextFullName },
+    }),
+  ]);
+
+  await recordAuditEvent({
+    requestId,
+    actorId: params.studentUserId,
+    actorRole: "STUDENT",
+    action: "UPDATE_STUDENT_PROFILE",
+    resourceType: "StudentProfile",
+    resourceId: updated.id,
+    outcome: "ALLOWED",
+  });
+
+  return updated;
 }
