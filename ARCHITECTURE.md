@@ -7,7 +7,7 @@ GHOST PAPER is a modular monolith built on **Next.js App Router**, **TypeScript*
 
 ### Phase 1 — Foundation
 - **Question Bank:** 3,000 validated Biology MCQs (`1,307` NEETPYQ + `1,693` `SYNTHETIC_DEMO_ONLY`), 10 topics (`BIO-01`–`BIO-10`, 300 each), 40 setters (75 each). Question content and answer keys are stored in separate AES-256-GCM JSONB envelopes (`services/crypto/question-cipher.ts`).
-- **Identity & RBAC:** Clerk authentication mapped to application `User` records (`ADMIN`, `SETTER`, `TRUSTEE`, `CENTRE_OPERATOR`, `INVESTIGATOR`, `STUDENT`) with deny-by-default permissions (`lib/auth/permissions.ts`).
+- **Identity & RBAC:** Clerk authentication mapped to five active application roles (`TRUSTEE`, `SETTER`, `CENTRE_OPERATOR`, `INVESTIGATOR`, `STUDENT`) with deny-by-default permissions (`lib/auth/permissions.ts`). Standalone `ADMIN` is retired (`ROLE_PERMISSIONS.ADMIN = []`) and consolidated into Five-Trustee Governance; see [docs/TRUSTEE_GOVERNANCE_ARCHITECTURE.md](docs/TRUSTEE_GOVERNANCE_ARCHITECTURE.md).
 - **Centres & Connectivity:** 500 centres (`CTR-001`–`CTR-500`) with independent `ConnectivityStatus` (`ONLINE`, `OFFLINE`, `UNKNOWN`) and `ExamMode` (`DIGITAL`, `PHYSICAL`).
 - **Audit Logging:** Hash-chained `AuditLog` serialised with PostgreSQL `pg_advisory_xact_lock` (`lib/audit/audit-log.ts`).
 
@@ -23,7 +23,8 @@ GHOST PAPER is a modular monolith built on **Next.js App Router**, **TypeScript*
 - **Distribution (`services/distribution/`):** Advances all 500 centres through `AVAILABLE -> DOWNLOADED -> VERIFIED` with idempotent acknowledgements.
 - **Trustee & Trusted-Time Authority (`services/release/`, `services/time-authority/`):** 3-of-5 Shamir share release + independent `TTA` time gate (`now >= releaseTime`).
 - **Offline Release & Printing (`lib/offline/`, `app/centre/offline/`):** Compact `119`-byte binary / `163`-byte `GP1:` payload, Service Worker + IndexedDB + Web Crypto local decryption, and white-background printable 90-question paper view without answer keys.
-- **Security Incidents (`services/incidents/`):** Automated `SecurityIncident` creation and review workflow for anomalous/denied security events.
+- **Security Incidents (`services/incidents/`):** Automated `SecurityIncident` creation and `INVESTIGATOR`-restricted review/resolution workflow (`TRUSTEE` has read-only incident monitoring).
 
-### Phase 4 (Planned)
-- Full online student examination delivery, enrolment, autosave, grading, and leak attribution UI.
+### Phase 4 & 5 — Student Lifecycle, Consolidated Trustee Governance & Operational Polish
+- **Student Lifecycle & Evaluation (`services/student/`, `services/evaluation/`):** Candidate onboarding (`StudentProfile`), exam enrolment (`ExamEnrollment`), digital exam sessions & autosave (`ExamAttempt`, `StudentAnswer`), deterministic evaluation, physical CSV grading, and `TRUSTEE`-governed result publication.
+- **Five-Trustee Governance Portal (`/trustee/*`):** Consolidated operational control centre, 3-of-5 release quorum queue, non-trustee provisioning, telemetry (`ApiRequestLog`), and audit log monitoring (`/admin/*` routes retained solely as compatibility redirects with zero standalone `ADMIN` privileges).

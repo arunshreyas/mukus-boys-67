@@ -1,42 +1,35 @@
 # GHOST PAPER (`secured`) — Hackathon Demonstration Script
 
-## Pre-Demo Verification
-1. Link your Admin Clerk user ID (one-time):
-   ```bash
-   npm run admin:create -- --email arunshreyasbhattiprolu10@gmail.com --name "Arun" --clerk-id user_3NHx3NhFRe30wb5eCMZmec9bMmv
-   ```
-2. Verify live database & tests before walking on stage:
-   ```bash
-   npm test
-   npm run platform:e2e
-   npm run dev
-   ```
-3. Open `http://localhost:3000`.
+## Governance Summary for Judges
+> *"Secured is governed by five independent trustees. Individual trustees can manage examination operations, but examination release requires approval from at least three trustees and satisfaction of the Trusted-Time Authority and other security prerequisites. No individual trustee can independently authorise release."*
+
+## Pre-Demo Readiness
+Verify tests and live database state before presenting:
+```bash
+npm test
+npm run users:validate
+npm run platform:e2e
+npm run dev
+```
+Open `http://localhost:3000`.
 
 ---
 
-## Short Demo (3–5 Minutes for Initial Judging)
-1. **The Problem (`/`)**: Explain why centralized exam distribution breaks: one leaked DB dump or early admin release leaks all 500 centres; meanwhile 20% of centres lose network connectivity at release time `T`.
-2. **Admin Control Centre (`/admin`)**:
-   - Show `/admin` metrics (`3,000` encrypted questions across `10` topics / `40` setters, `500` registered centres with `400` online / `100` offline simulation).
-   - Open `/admin/generation` on `Phase 2 E2E Exam`: show `500` distinct papers, `45,000` assignments, IRT expected-score spreads `<= 0.5` at $\theta \in \{-1, 0, +1\}$, and Ed25519 signed assignment commitment.
-3. **Release Gate & Quorum (`/admin/release` + `/trustee`)**:
-   - Click **Encrypt 500 packages** -> **Distribute to 500 centres**. Show the **BLOCKED / GATED** banner explaining why neither Admin nor Trustees can release early without `3/5` Trustee approvals **and** Independent Trusted-Time Authority (`TTA`) at `t >= T`.
-   - Log into `/trustee` with 3 of the 5 Trustees (`Kalpana Singh`, `Mukesh Singh`, `Saurabh Singh`, `Avinash Soni`, `Raj Mohan Mishra`) -> inspect commitment -> click **Sign & approve release**.
-4. **Offline Resilience (`/centre/offline`)**:
-   - Show the pre-downloaded AES-256-GCM package stored in IndexedDB (`checkOfflineStorageReadiness`), toggle network off in DevTools, and demonstrate the `<= 200`-byte (`163`-byte `GP1:`) offline release payload format.
-5. **Observability & Forensics (`/admin/request-logs`, `/admin/audit-logs`, `/investigator`)**:
-   - Contrast **Request Logs** (`ApiRequestLog` HTTP telemetry) with **Audit Trail** (`AuditLog` SHA-256 hash chain verification).
-   - Open `/investigator/leaks` to show multi-source (up to 3 papers), setter-origin, and decoy attribution with explicit heuristic caveats.
-
----
-
-## Extended Technical Walkthrough (Full Lifecycle)
-1. **Schedule (`/admin/exams`)**: Create a new exam, assign 500 centres, view Calendar & List views, open `/admin/exams/[id]` central cockpit.
-2. **Setter Workbench (`/setter` & `/setter/coverage`)**: Create/edit an unfrozen MCQ (`MathML`, `HTML`, `TEXT` blocks), show frozen modification rejection (`409`) and setter coverage matrix (`75` items across `10` topics).
-3. **Student Journey (`/student` -> `/student/exams` -> `/student/exams/[id]` -> `/student/exam` -> `/student/results`)**:
-   - Complete profile (`/student/profile`), enroll (`DIGITAL`), inspect admit card + waiting-room TTA gate + instruction acknowledgement (`/student/exams/[id]`).
-   - Show fail-closed waiting room before `T`, then start exam at `T`, select answers with optimistic save/retry + palette + confirm modal, submit idempotently, publish via `/admin/results`, and verify published topic breakdown in `/student/results`.
-4. **Security Failure Paths**:
-   - Premature release attempt -> denied & logged to `AuditLog` + `SecurityIncident`.
-   - Student attempting `/admin` or Trustee attempting `/admin/users` -> server-side `403` isolation.
+## Live Demo Flow (Consolidated Five-Trustee Architecture)
+1. **Landing & Authentication (`/`)**:
+   - Sign in with any of the **5 provisioned Trustee accounts** (`kalpana@gmail.com`, `mukubaby@yahoo.com`, `saurabh_coolboy@hotmail.com`, `avinash_vimal@gmail.com`, `rmm_bolona@zohomail.com`).
+   - `/portal` immediately opens the unified **`/trustee`** Governance Control Centre. Legacy `/admin/*` URLs redirect safely to `/trustee/*` without granting extra privileges.
+2. **Overview & Schedule (`/trustee` → `/trustee/exams`)**:
+   - Click **Schedule examination**, set local date/time (displayed with your browser timezone and converted to UTC), mode (`DIGITAL` or `PHYSICAL`), and duration.
+   - Click into `/trustee/exams/[id]` — the single central cockpit for the entire lifecycle.
+3. **Generate, Validate & Freeze (`/trustee/exams/[id]` or `/trustee/generation`)**:
+   - **Assign 500 centres** → **Generate & optimise 500 papers** (`90` unique MCQs/paper, `9`/topic, `≤ 6`/setter) → **Run independent validator** (spread $\le 0.5$ at $\theta \in \{-1, 0, +1\}$) → **Freeze & sign commitment** (SHA-256 + Ed25519).
+4. **Encrypt, Distribute & Quorum Gate (`/trustee/release` & `/trustee/approvals`)**:
+   - **Encrypt 500 packages** (`FROZEN → ENCRYPTED`) → **Distribute to 500 centres** (`ENCRYPTED → DISTRIBUTED`).
+   - Point out the **Release prerequisites & blockers** panel: even the trustee who created and encrypted the exam **cannot** release it alone.
+   - Submit **1** vote (**Sign & approve release**), then switch to 2 more Trustee accounts so quorum reaches **3/5**, and verify Trusted-Time Authority clearance at `t >= T`.
+5. **Offline Centre Delivery (`/centre/offline`) & Online Student Exam (`/student`)**:
+   - Show the `163`-byte `GP1:` offline unlock payload & printable 90-question paper without answer keys.
+   - Show a `STUDENT` account completing onboarding (`Student ID / Roll Number`), enrolling on `/student/exams`, checking admit card & waiting room (`/student/exams/[id]`), answering & submitting in `/student/exam`, publishing results from `/trustee/results`, and inspecting topic breakdowns in `/student/results`.
+6. **Observability & Forensics (`/trustee/request-logs`, `/trustee/audit-logs`, `/investigator`)**:
+   - Show HTTP traffic (`ApiRequestLog`), tamper-evident SHA-256 `AuditLog` hash chain (`44+` verified entries including preserved historical `ADMIN` events), and `/investigator/leaks` attribution.

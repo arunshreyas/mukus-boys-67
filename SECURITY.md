@@ -34,7 +34,7 @@ GHOST PAPER (`secured`) enforces:
 
 ## 3. Distinction Between Security Mechanisms
 - **Authentication:** Clerk session (`getCurrentUser()`) identifies human actors; never grants paper decryption capability alone.
-- **Authorisation:** Server-side RBAC (`lib/auth/permissions.ts`) and object-level checks (`canAccessCentre`) enforce role boundaries.
+- **Authorisation:** Server-side RBAC (`lib/auth/permissions.ts`) and object-level checks (`canAccessCentre`) enforce strict five-role boundaries (`TRUSTEE`, `SETTER`, `CENTRE_OPERATOR`, `INVESTIGATOR`, `STUDENT`; standalone `ADMIN` retired with zero permissions). Governance actions by a single `TRUSTEE` never bypass 3-of-5 release quorum or `TTA`.
 - **Encryption:** AES-256-GCM authenticated encryption with unique 96-bit random IVs and domain-separated AAD.
 - **Integrity Verification:** SHA-256 hashes over canonical manifests, ciphertexts, and assets.
 - **Digital Signatures:** Ed25519 signatures over assignment commitments, package manifests, trustee approvals, time authorisations, and compact release payloads.
