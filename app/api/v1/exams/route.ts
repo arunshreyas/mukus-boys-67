@@ -60,7 +60,15 @@ export async function POST(req: NextRequest) {
       return apiError(422, "VALIDATION_ERROR", parsed.error.issues[0]?.message ?? "Invalid exam payload", requestId);
     }
 
-    const { releaseTime, startTime, endTime } = parsed.data;
+    const {
+      releaseTime,
+      startTime,
+      endTime,
+      registrationOpenAt,
+      registrationCloseAt,
+      generationStartAt,
+      distributionDeadline,
+    } = parsed.data;
     if (!(releaseTime <= startTime && startTime < endTime)) {
       return apiError(
         422,
@@ -69,14 +77,23 @@ export async function POST(req: NextRequest) {
         requestId
       );
     }
+    if (registrationOpenAt && registrationCloseAt && registrationOpenAt >= registrationCloseAt) {
+      return apiError(422, "INVALID_REGISTRATION_WINDOW", "registrationOpenAt must precede registrationCloseAt", requestId);
+    }
 
     const exam = await prisma.exam.create({
       data: {
         name: parsed.data.name,
         description: parsed.data.description ?? null,
+        deliveryMode: parsed.data.deliveryMode,
+        registrationOpenAt: registrationOpenAt ?? null,
+        registrationCloseAt: registrationCloseAt ?? null,
+        generationStartAt: generationStartAt ?? new Date(releaseTime.getTime() - 3 * 3600_000),
+        distributionDeadline: distributionDeadline ?? new Date(releaseTime.getTime() - 30 * 60_000),
         releaseTime,
         startTime,
         endTime,
+        durationMinutes: parsed.data.durationMinutes,
         fairnessThreshold: parsed.data.fairnessThreshold,
         requiredTrusteeApprovals: parsed.data.requiredTrusteeApprovals,
         createdBy: actor.id,

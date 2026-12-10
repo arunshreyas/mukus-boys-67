@@ -51,11 +51,22 @@ export const linkIdentitySchema = z.object({
 export const createExamSchema = z.object({
   name: z.string().trim().min(3).max(160),
   description: z.string().trim().max(1000).optional(),
+  deliveryMode: z.enum(["DIGITAL", "PHYSICAL"]).default("PHYSICAL"),
+  registrationOpenAt: z.coerce.date().optional(),
+  registrationCloseAt: z.coerce.date().optional(),
+  generationStartAt: z.coerce.date().optional(),
+  distributionDeadline: z.coerce.date().optional(),
   releaseTime: z.coerce.date(),
   startTime: z.coerce.date(),
   endTime: z.coerce.date(),
+  durationMinutes: z.number().int().min(15).max(600).default(180),
   fairnessThreshold: z.number().min(0.01).max(2.0).default(0.5),
   requiredTrusteeApprovals: z.number().int().min(1).max(5).default(3),
+});
+
+export const scheduleExamSchema = z.object({
+  scheduledFor: z.coerce.date().optional(),
+  seed: z.string().trim().min(1).max(128).optional(),
 });
 
 export const updateExamSchema = z.object({
