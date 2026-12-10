@@ -38,6 +38,24 @@ enum ImportBatchStatus {
   FAILED
 }
 
+enum ExamStatus {
+  DRAFT
+  GENERATING
+  GENERATED
+  VALIDATED
+  FROZEN
+  DISTRIBUTED
+  RELEASED
+  CLOSED
+  CANCELLED
+}
+
+enum GenerationRunStatus {
+  RUNNING
+  COMPLETED
+  FAILED
+}
+
 model Centre {
   id                 String    @id @default(cuid())
   code               String    @unique
@@ -51,6 +69,8 @@ model Centre {
   updatedAt          DateTime  @default(now()) @updatedAt
 
   users              User[]
+  examCentres        ExamCentre[]
+  papers             Paper[]
 
   @@index([status])
 }
@@ -70,6 +90,7 @@ model User {
 
   centre         Centre?       @relation(fields: [centreId], references: [id], onDelete: SetNull)
   questions      Question[]
+  createdExams   Exam[]
 
   @@index([role])
   @@index([centreId])
@@ -146,6 +167,7 @@ model Question {
   setter               User             @relation(fields: [setterId], references: [id])
   importBatch          ImportBatch      @relation(fields: [importBatchId], references: [id])
   assets               QuestionAssetLink[]
+  paperQuestions       PaperQuestion[]
 
   @@unique([sourceRepo, sourceId])
   @@index([topicId])
@@ -197,4 +219,118 @@ model AuditLog {
   @@index([timestamp])
   @@index([actorId])
   @@index([action])
+}
+
+model Exam {
+  id                       String          @id @default(cuid())
+  name                     String
+  description              String?
+  startTime                DateTime
+  endTime                  DateTime
+  releaseTime              DateTime
+  status                   ExamStatus      @default(DRAFT)
+  questionCount            Int             @default(90)
+  questionsPerTopic        Int             @default(9)
+  maxQuestionsPerSetter    Int             @default(6)
+  fairnessThreshold        Float           @default(0.5)
+  requiredTrusteeApprovals Int             @default(3)
+  createdBy                String
+  activeGenerationRunId    String?
+  createdAt                DateTime        @default(now())
+  updatedAt                DateTime        @default(now()) @updatedAt
+  frozenAt                 DateTime?
+
+  creator                  User            @relation(fields: [createdBy], references: [id])
+  examCentres              ExamCentre[]
+  papers                   Paper[]
+  generationRuns           GenerationRun[]
+  fairnessReports          FairnessReport[]
+
+  @@index([status])
+  @@index([createdBy])
+}
+
+model ExamCentre {
+  id               String   @id @default(cuid())
+  examId           String
+  centreId         String
+  assignmentStatus String   @default("ASSIGNED")
+
+  exam             Exam     @relation(fields: [examId], references: [id], onDelete: Cascade)
+  centre           Centre   @relation(fields: [centreId], references: [id], onDelete: Cascade)
+
+  @@unique([examId, centreId])
+  @@index([centreId])
+}
+
+model Paper {
+  id                       String          @id @default(cuid())
+  examId                   String
+  centreId                 String
+  setName                  String
+  status                   String          @default("GENERATED")
+  questionSetHash          String
+  expectedScoreNegativeOne Float
+  expectedScoreZero        Float
+  expectedScorePositiveOne Float
+  createdAt                DateTime        @default(now())
+
+  exam                     Exam            @relation(fields: [examId], references: [id], onDelete: Cascade)
+  centre                   Centre          @relation(fields: [centreId], references: [id], onDelete: Cascade)
+  paperQuestions           PaperQuestion[]
+
+  @@unique([examId, centreId])
+  @@index([examId, questionSetHash])
+}
+
+model PaperQuestion {
+  id              String   @id @default(cuid())
+  paperId         String
+  questionId      String
+  questionVersion Int
+  position        Int
+
+  paper           Paper    @relation(fields: [paperId], references: [id], onDelete: Cascade)
+  question        Question @relation(fields: [questionId], references: [id])
+
+  @@unique([paperId, questionId])
+  @@unique([paperId, position])
+  @@index([questionId])
+}
+
+model GenerationRun {
+  id                     String              @id @default(cuid())
+  examId                 String
+  status                 GenerationRunStatus @default(RUNNING)
+  algorithmVersion       String
+  randomSeed             String
+  startedAt              DateTime            @default(now())
+  completedAt            DateTime?
+  generatedPaperCount    Int                 @default(0)
+  optimisationIterations Int                 @default(0)
+  failureReason          String?
+
+  exam                   Exam                @relation(fields: [examId], references: [id], onDelete: Cascade)
+  fairnessReports        FairnessReport[]
+
+  @@index([examId, status])
+}
+
+model FairnessReport {
+  id                   String        @id @default(cuid())
+  examId               String
+  generationRunId      String
+  abilityLevel         Int
+  minimumExpectedScore Float
+  maximumExpectedScore Float
+  meanExpectedScore    Float
+  scoreSpread          Float
+  passed               Boolean
+  createdAt            DateTime      @default(now())
+
+  exam                 Exam          @relation(fields: [examId], references: [id], onDelete: Cascade)
+  generationRun        GenerationRun @relation(fields: [generationRunId], references: [id], onDelete: Cascade)
+
+  @@unique([generationRunId, abilityLevel])
+  @@index([examId])
 }

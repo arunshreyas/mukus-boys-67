@@ -66,6 +66,7 @@ export function validateNormalizedQuestion(
   }
 
   const seenOptionIds = new Set<string>();
+  const seenOptionBodies = new Set<string>();
   let correctCount = 0;
 
   for (let i = 0; i < options.length; i++) {
@@ -77,6 +78,13 @@ export function validateNormalizedQuestion(
       reasons.push(`DUPLICATE_OPTION_ID:${opt.id}`);
     } else {
       seenOptionIds.add(opt.id);
+    }
+
+    const bodyKey = JSON.stringify(opt.blocks);
+    if (seenOptionBodies.has(bodyKey)) {
+      reasons.push(`DUPLICATE_OPTION_CONTENT:${opt.id || i}`);
+    } else {
+      seenOptionBodies.add(bodyKey);
     }
 
     if (rawOpt && hasUnsafeHtmlConstructs(rawOpt.rawContent)) {
