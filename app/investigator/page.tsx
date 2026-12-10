@@ -1,289 +1,277 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
-import { PortalShell } from "@/components/ui/PortalShell";
+import Link from "next/link";
 import {
   ActionButton,
   EmptyState,
   FeedbackBanner,
   FieldLabel,
+  LoadingSkeleton,
   MetricTile,
   PageHeader,
   Panel,
   SelectInput,
   StatusPill,
-  TextArea,
+  TextInput,
 } from "@/components/ui/Primitives";
-
-interface LeakCaseRow {
-  id: string;
-  examId: string;
-  evidenceHash: string;
-  status: string;
-  createdAt: string;
-  attributionHypotheses: Array<{
-    id: string;
-    candidateType: string;
-    candidateIds: string[];
-    coverageCount: number;
-    heuristicScore: number;
-    limitations: string;
-    rank: number;
-  }>;
-  reports: Array<{
-    matchedCount: number;
-    unmatchedCount: number;
-    decoyCount: number;
-  }>;
-}
 
 interface IncidentRow {
   id: string;
   incidentType: string;
   severity: string;
   status: string;
+  examId: string | null;
+  centreId: string | null;
+  actorId: string | null;
   description: string;
+  detectedAt: string;
+  resolution: string | null;
 }
 
-const INV_NAV = [
-  { href: "/investigator", label: "Forensics & Incidents" },
-  { href: "/portal", label: "Portal Switcher" },
-] as const;
-
-export default function InvestigatorPortalPage() {
-  const [exams, setExams] = useState<Array<{ id: string; name: string }>>([]);
-  const [examId, setExamId] = useState("");
-  const [evidenceText, setEvidenceText] = useState("");
-  const [cases, setCases] = useState<LeakCaseRow[]>([]);
+export default function InvestigatorIncidentsPage() {
   const [incidents, setIncidents] = useState<IncidentRow[]>([]);
+  const [leakCount, setLeakCount] = useState(0);
+  const [statusFilter, setStatusFilter] = useState("");
+  const [severityFilter, setSeverityFilter] = useState("");
+  const [search, setSearch] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [busyId, setBusyId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{
     tone: "success" | "error";
     message: string;
   } | null>(null);
 
-  const loadData = useCallback(async () => {
-    const [exRes, lkRes, incRes] = await Promise.all([
-      fetch("/api/v1/exams?page=1&pageSize=20"),
-      fetch("/api/v1/leaks"),
-      fetch("/api/v1/incidents?page=1&pageSize=15"),
-    ]);
-    if (exRes.ok) {
-      const d = await exRes.json();
-      const list = d.items ?? d.exams ?? [];
-      setExams(list);
-      if (list[0]) setExamId((prev) => prev || list[0].id);
+  const loadQueue = useCallback(async () => {
+    setLoading(true);
+    try {
+      const qs = new URLSearchParams({ page: "1", pageSize: "50" });
+      if (statusFilter) qs.set("status", statusFilter);
+      if (severityFilter) qs.set("severity", severityFilter);
+
+      const [incRes, lkRes] = await Promise.all([
+        fetch(`/api/v1/incidents?${qs.toString()}`),
+        fetch("/api/v1/leaks"),
+      ]);
+      if (incRes.ok) {
+        const d = await incRes.json();
+        setIncidents(d.items ?? []);
+      }
+      if (lkRes.ok) {
+        const d = await lkRes.json();
+        setLeakCount((d.cases ?? []).length);
+      }
+    } finally {
+      setLoading(false);
     }
-    if (lkRes.ok) {
-      const d = await lkRes.json();
-      setCases(d.cases ?? []);
-    }
-    if (incRes.ok) {
-      const d = await incRes.json();
-      setIncidents(d.items ?? []);
-    }
-  }, []);
+  }, [statusFilter, severityFilter]);
 
   useEffect(() => {
-    const timer = setTimeout(() => {
-      void loadData();
-    }, 0);
-    return () => clearTimeout(timer);
-  }, [loadData]);
+    const t = setTimeout(() => void loadQueue(), 0);
+    return () => clearTimeout(t);
+  }, [loadQueue]);
 
-  async function handleRunInvestigation(e: React.FormEvent) {
-    e.preventDefault();
+  async function quickStatus(
+    id: string,
+    status: "INVESTIGATING" | "RESOLVED" | "DISMISSED"
+  ) {
+    setBusyId(id);
     setFeedback(null);
-    const items = evidenceText
-      .split("\n")
-      .map((s) => s.trim())
-      .filter(Boolean);
-    const res = await fetch("/api/v1/leaks", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ examId, items }),
-    });
-    const d = await res.json().catch(() => null);
-    if (!res.ok) {
-      setFeedback({ tone: "error", message: d?.error?.message ?? "Investigation failed" });
-      return;
+    try {
+      const res = await fetch(`/api/v1/incidents/${id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          status,
+          resolution: `Investigator triage action marked ${status}.`,
+        }),
+      });
+      const d = await res.json().catch(() => null);
+      if (!res.ok) {
+        setFeedback({
+          tone: "error",
+          message: d?.error?.message ?? "Failed to update incident status",
+        });
+      } else {
+        setFeedback({
+          tone: "success",
+          message: `Incident ${id} updated to ${status}.`,
+        });
+        await loadQueue();
+      }
+    } finally {
+      setBusyId(null);
     }
-    setEvidenceText("");
-    setFeedback({
-      tone: "success",
-      message: `Leak case ${d.leakCase.id} analysed (${d.leakCase.status}).`,
-    });
-    loadData();
   }
 
-  async function handleResolveIncident(id: string, status: "INVESTIGATING" | "RESOLVED" | "DISMISSED") {
-    const res = await fetch(`/api/v1/incidents/${id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        status,
-        resolution: `Reviewed via Investigator Workbench (${status}).`,
-      }),
-    });
-    if (res.ok) {
-      setFeedback({ tone: "success", message: `Incident ${id} marked ${status}.` });
-      loadData();
-    }
-  }
+  const filtered = incidents.filter((inc) => {
+    if (!search.trim()) return true;
+    const q = search.trim().toLowerCase();
+    return (
+      inc.id.toLowerCase().includes(q) ||
+      inc.incidentType.toLowerCase().includes(q) ||
+      inc.description.toLowerCase().includes(q) ||
+      (inc.examId ?? "").toLowerCase().includes(q)
+    );
+  });
+
+  const openCount = incidents.filter((i) => i.status === "OPEN").length;
+  const investigatingCount = incidents.filter((i) => i.status === "INVESTIGATING").length;
+  const highCritCount = incidents.filter(
+    (i) => i.severity === "HIGH" || i.severity === "CRITICAL"
+  ).length;
 
   return (
-    <PortalShell roleLabel="INVESTIGATOR" navItems={INV_NAV}>
-      <div className="space-y-8">
-        <PageHeader
-          badge="Evidence-based forensics"
-          title="Leak attribution & security review"
-          description="Submit suspected leaked question text to evaluate competing paper, mixed-source (up to 3 papers), setter-origin, and decoy hypotheses. Heuristic similarity scores never imply proof of guilt."
-        />
+    <div className="space-y-8">
+      <PageHeader
+        badge="Human-in-the-loop review"
+        title="Security incident queue"
+        description="Triage cryptographic anomalies, premature release denials, and verification alerts. Automated enforcement and accusation are strictly disabled."
+        actions={
+          <div className="flex flex-wrap gap-2">
+            <Link
+              href="/investigator/leaks"
+              className="rounded-md bg-[#FAFAFA] px-3.5 py-2 text-[13px] font-medium text-[#09090B]"
+            >
+              Open leak attribution engine
+            </Link>
+            <Link
+              href="/investigator/logs"
+              className="rounded-md border border-[#27272A] bg-[#18181B] px-3.5 py-2 text-[13px] font-medium text-[#FAFAFA]"
+            >
+              Forensic logs
+            </Link>
+          </div>
+        }
+      />
 
-        {feedback && <FeedbackBanner tone={feedback.tone} message={feedback.message} />}
+      {feedback && <FeedbackBanner tone={feedback.tone} message={feedback.message} />}
 
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          <MetricTile label="Leak Cases" value={cases.length} hint="Preserved evidence hashes" />
-          <MetricTile label="Security Incidents" value={incidents.length} hint="Human review queue" />
-          <MetricTile label="Algorithm" value="gp-leak-v1" hint="Exact + token Jaccard" />
-        </div>
-
-        <Panel
-          title="Submit suspected leak evidence"
-          subtitle="Enter one suspected leaked question stem per line. Duplicates are automatically deduplicated before matching."
-        >
-          <form onSubmit={handleRunInvestigation} className="space-y-4">
-            <div className="max-w-md">
-              <FieldLabel htmlFor="leak-exam">Target examination</FieldLabel>
-              <SelectInput
-                id="leak-exam"
-                value={examId}
-                onChange={(e) => setExamId(e.target.value)}
-              >
-                {exams.length === 0 && <option value="">No examinations found</option>}
-                {exams.map((ex) => (
-                  <option key={ex.id} value={ex.id}>
-                    {ex.name}
-                  </option>
-                ))}
-              </SelectInput>
-            </div>
-            <div>
-              <FieldLabel htmlFor="leak-lines">Suspected leaked items (one per line)</FieldLabel>
-              <TextArea
-                id="leak-lines"
-                rows={5}
-                value={evidenceText}
-                onChange={(e) => setEvidenceText(e.target.value)}
-                placeholder="Paste suspected leaked question prompts..."
-                required
-              />
-            </div>
-            <ActionButton type="submit" variant="primary" disabled={!examId}>
-              Run leak attribution analysis
-            </ActionButton>
-          </form>
-        </Panel>
-
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
-          <Panel title="Attribution cases" subtitle="Competing hypotheses with explicit limitations.">
-            {cases.length === 0 ? (
-              <EmptyState
-                title="No leak cases submitted"
-                description="Submit evidence above to inspect matching hypotheses."
-              />
-            ) : (
-              <div className="space-y-4">
-                {cases.map((c) => {
-                  const rep = c.reports[0];
-                  return (
-                    <div
-                      key={c.id}
-                      className="rounded-md border border-[#27272A] bg-[#09090B] p-4 space-y-2.5"
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-mono text-[12px] text-[#FAFAFA]">{c.id}</span>
-                        <StatusPill
-                          tone={c.status === "COMPLETED" ? "success" : "warning"}
-                          label={c.status}
-                        />
-                      </div>
-                      {rep && (
-                        <div className="font-mono text-[11px] text-[#A1A1AA]">
-                          Matched: {rep.matchedCount} · Unmatched/Decoys: {rep.unmatchedCount}
-                        </div>
-                      )}
-                      {c.attributionHypotheses.map((h) => (
-                        <div
-                          key={h.id}
-                          className="rounded border border-[#27272A] bg-[#111113] p-2.5 text-[12px]"
-                        >
-                          <div className="flex justify-between font-mono text-[#FAFAFA]">
-                            <span>#{h.rank} {h.candidateType}</span>
-                            <span>Coverage {h.coverageCount} (heuristic {h.heuristicScore})</span>
-                          </div>
-                          <p className="mt-1 text-[11px] text-[#71717A]">{h.limitations}</p>
-                        </div>
-                      ))}
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </Panel>
-
-          <Panel title="Security incident review" subtitle="Human triage only — automated enforcement is disabled.">
-            {incidents.length === 0 ? (
-              <EmptyState
-                title="No incidents pending"
-                description="Premature release blocks and verification failures appear here."
-              />
-            ) : (
-              <div className="space-y-3">
-                {incidents.map((inc) => (
-                  <div
-                    key={inc.id}
-                    className="rounded-md border border-[#27272A] bg-[#09090B] p-3.5 space-y-2"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-mono text-[12px] text-[#FAFAFA]">
-                        {inc.incidentType}
-                      </span>
-                      <StatusPill
-                        tone={inc.severity === "CRITICAL" || inc.severity === "HIGH" ? "danger" : "warning"}
-                        label={`${inc.severity} · ${inc.status}`}
-                      />
-                    </div>
-                    <p className="text-[12px] text-[#A1A1AA]">{inc.description}</p>
-                    <div className="flex flex-wrap gap-1.5">
-                      <ActionButton
-                        variant="secondary"
-                        onClick={() => handleResolveIncident(inc.id, "INVESTIGATING")}
-                        className="px-2.5 py-1 text-[11px]"
-                      >
-                        Investigate
-                      </ActionButton>
-                      <ActionButton
-                        variant="primary"
-                        onClick={() => handleResolveIncident(inc.id, "RESOLVED")}
-                        className="px-2.5 py-1 text-[11px]"
-                      >
-                        Resolve
-                      </ActionButton>
-                      <ActionButton
-                        variant="secondary"
-                        onClick={() => handleResolveIncident(inc.id, "DISMISSED")}
-                        className="px-2.5 py-1 text-[11px]"
-                      >
-                        Dismiss
-                      </ActionButton>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </Panel>
-        </div>
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <MetricTile label="Open Incidents" value={openCount} hint="Awaiting triage" />
+        <MetricTile label="Investigating" value={investigatingCount} hint="Active forensics" />
+        <MetricTile label="High / Critical" value={highCritCount} hint="Priority alerts" />
+        <MetricTile label="Leak Cases" value={leakCount} hint="Saved hypotheses" />
       </div>
-    </PortalShell>
+
+      <Panel
+        title="Filter security incidents"
+        subtitle="Inspect audit events, request metadata, and record human investigation notes per incident."
+      >
+        <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
+          <div className="sm:col-span-2">
+            <FieldLabel htmlFor="inc-search">Search ID, category, or description</FieldLabel>
+            <TextInput
+              id="inc-search"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Filter incidents..."
+            />
+          </div>
+          <div>
+            <FieldLabel htmlFor="inc-status">Status</FieldLabel>
+            <SelectInput
+              id="inc-status"
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+            >
+              <option value="">All statuses</option>
+              <option value="OPEN">OPEN</option>
+              <option value="INVESTIGATING">INVESTIGATING</option>
+              <option value="RESOLVED">RESOLVED</option>
+              <option value="DISMISSED">DISMISSED</option>
+            </SelectInput>
+          </div>
+          <div>
+            <FieldLabel htmlFor="inc-sev">Severity</FieldLabel>
+            <SelectInput
+              id="inc-sev"
+              value={severityFilter}
+              onChange={(e) => setSeverityFilter(e.target.value)}
+            >
+              <option value="">All severities</option>
+              <option value="LOW">LOW</option>
+              <option value="MEDIUM">MEDIUM</option>
+              <option value="HIGH">HIGH</option>
+              <option value="CRITICAL">CRITICAL</option>
+            </SelectInput>
+          </div>
+        </div>
+      </Panel>
+
+      <Panel title={`Incidents (${filtered.length})`}>
+        {loading ? (
+          <LoadingSkeleton rows={4} />
+        ) : filtered.length === 0 ? (
+          <EmptyState
+            title="No matching incidents"
+            description="Security anomalies such as invalid trustee signatures, tampered commitments, or cross-centre blocks appear here."
+          />
+        ) : (
+          <div className="space-y-3">
+            {filtered.map((inc) => (
+              <div
+                key={inc.id}
+                className="rounded-lg border border-[#27272A] bg-[#09090B] p-4 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between"
+              >
+                <div className="space-y-1.5 min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <StatusPill
+                      tone={
+                        inc.severity === "CRITICAL" || inc.severity === "HIGH"
+                          ? "danger"
+                          : inc.severity === "MEDIUM"
+                          ? "warning"
+                          : "neutral"
+                      }
+                      label={`${inc.severity} · ${inc.status}`}
+                    />
+                    <span className="font-mono text-[12px] font-medium text-[#FAFAFA]">
+                      {inc.incidentType}
+                    </span>
+                    <span className="font-mono text-[11px] text-[#71717A]">{inc.id}</span>
+                  </div>
+                  <p className="text-[13px] text-[#A1A1AA]">{inc.description}</p>
+                  <div className="font-mono text-[11px] text-[#71717A] flex flex-wrap gap-3">
+                    <span>Detected {inc.detectedAt.slice(0, 19).replace("T", " ")} UTC</span>
+                    {inc.examId && <span>Exam {inc.examId}</span>}
+                    {inc.centreId && <span>Centre {inc.centreId}</span>}
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  <Link
+                    href={`/investigator/incidents/${inc.id}`}
+                    className="rounded-md bg-[#FAFAFA] px-3 py-1.5 text-[12px] font-medium text-[#09090B]"
+                  >
+                    Inspect &amp; timeline
+                  </Link>
+                  {inc.status !== "INVESTIGATING" && (
+                    <ActionButton
+                      variant="secondary"
+                      disabled={busyId === inc.id}
+                      onClick={() => quickStatus(inc.id, "INVESTIGATING")}
+                      className="px-2.5 py-1.5 text-[12px]"
+                    >
+                      Investigate
+                    </ActionButton>
+                  )}
+                  {inc.status !== "RESOLVED" && (
+                    <ActionButton
+                      variant="secondary"
+                      disabled={busyId === inc.id}
+                      onClick={() => quickStatus(inc.id, "RESOLVED")}
+                      className="px-2.5 py-1.5 text-[12px]"
+                    >
+                      Resolve
+                    </ActionButton>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </Panel>
+    </div>
   );
 }

@@ -3,7 +3,8 @@ import type { SidebarNavItem } from "@/components/ui/ManagementShell";
 
 const INVESTIGATOR_NAV: readonly SidebarNavItem[] = [
   { href: "/investigator", label: "Incident Queue" },
-  { href: "/investigator/leaks", label: "Leak Attribution Engine" },
+  { href: "/investigator/leaks", label: "Leak Attribution" },
+  { href: "/investigator/logs", label: "Forensic Logs" },
 ];
 
 export default function InvestigatorLayout({

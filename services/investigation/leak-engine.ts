@@ -5,10 +5,10 @@ import { decryptQuestionContent } from "@/services/crypto/question-cipher";
 import type { ContentBlock, EncryptedEnvelope } from "@/services/ingestion/types";
 
 export class LeakError extends Error {
-  readonly status: 404 | 422;
+  readonly status: 404 | 409 | 422;
   readonly code: string;
 
-  constructor(status: 404 | 422, code: string, message: string) {
+  constructor(status: 404 | 409 | 422, code: string, message: string) {
     super(message);
     this.status = status;
     this.code = code;
@@ -121,21 +121,42 @@ export async function runLeakInvestigation(params: {
       })
     : [];
 
-  const index = questions.map((q) => {
-    const decrypted = decryptQuestionContent(
-      q.encryptedContent as unknown as EncryptedEnvelope,
-      q.contentFingerprint,
-      q.version
+  let decryptionFailures = 0;
+  const index: Array<{
+    questionId: string;
+    setterId: string;
+    normText: string;
+    tokens: Set<string>;
+    papers: Set<string>;
+  }> = [];
+
+  for (const q of questions) {
+    try {
+      const decrypted = decryptQuestionContent(
+        q.encryptedContent as unknown as EncryptedEnvelope,
+        q.contentFingerprint,
+        q.version
+      );
+      const plain = normalizeLeakText(blocksToPlain(decrypted.blocks));
+      index.push({
+        questionId: q.id,
+        setterId: q.setterId,
+        normText: plain,
+        tokens: tokenizeNormalized(plain),
+        papers: paperSetByQ.get(q.id) ?? new Set<string>(),
+      });
+    } catch {
+      decryptionFailures++;
+    }
+  }
+
+  if (questions.length > 0 && index.length === 0) {
+    throw new LeakError(
+      409,
+      "QUESTION_KEY_MISMATCH",
+      `Unable to decrypt ${decryptionFailures} examination questions with the active QUESTION_ENCRYPTION_KEY.`
     );
-    const plain = normalizeLeakText(blocksToPlain(decrypted.blocks));
-    return {
-      questionId: q.id,
-      setterId: q.setterId,
-      normText: plain,
-      tokens: tokenizeNormalized(plain),
-      papers: paperSetByQ.get(q.id) ?? new Set<string>(),
-    };
-  });
+  }
 
   let matchedCount = 0;
   let unmatchedCount = 0;
