@@ -3,7 +3,13 @@ import crypto from "node:crypto";
 import { prisma } from "@/lib/db/prisma";
 
 const TOTAL_CENTRES = 500;
-const TOTAL_TRUSTEES = 5;
+const TRUSTEE_NAMES = [
+  "Kalpana Singh",
+  "Mukesh Singh",
+  "Saurabh Singh",
+  "Avinash Soni",
+  "Raj Mohan Mishra",
+] as const;
 
 function buildDemoPublicKey(centreCode: string): string {
   // Deterministic demo public key fingerprint (private key kept outside central DB)
@@ -45,24 +51,16 @@ async function main() {
   });
 
   // 3. Provision 5 Trustees (unlinked synthetic identities until explicitly linked)
-  const TRUSTEE_NAMES = [
-    "Kalpana Singh",
-    "Mukesh Singh",
-    "Saurabh Singh",
-    "Avinash Soni",
-    "Raj Mohan Mishra",
-  ] as const;
-
-  for (let i = 1; i <= TOTAL_TRUSTEES; i++) {
-    const pad = String(i).padStart(2, "0");
-    const trusteeName = TRUSTEE_NAMES[i - 1];
+  for (let i = 0; i < TRUSTEE_NAMES.length; i++) {
+    const pad = String(i + 1).padStart(2, "0");
+    const name = TRUSTEE_NAMES[i];
     await prisma.user.upsert({
       where: { email: `trustee.${pad}@ghostpaper.local` },
-      update: { role: "TRUSTEE", status: "ACTIVE", name: trusteeName },
+      update: { name, role: "TRUSTEE", status: "ACTIVE" },
       create: {
         clerkId: null,
         email: `trustee.${pad}@ghostpaper.local`,
-        name: trusteeName,
+        name,
         role: "TRUSTEE",
         status: "ACTIVE",
         isSynthetic: true,
