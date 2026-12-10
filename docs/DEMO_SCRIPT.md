@@ -32,12 +32,38 @@ npm run centre-exam:isolated
 - **Investigator:** `/investigator`
 - *(Candidates do NOT use Clerk accounts.)*
 
-### Start Central App & Local Centre Server
+### Start Central App, Demo Setup & Local Centre Servers
+
+Run the one-command dev-only setup to provision centres, workstations, `400`/`100` simulation, schedule a short demo exam, generate/freeze/encrypt/distribute `500` papers, import `2` candidates per demo centre, and export both scoped bundles into `data/demo/`:
+
 ```bash
-npm run dev
-# In a second terminal, after exporting <centre-bundle.json> from /centre:
-npm run centre:local-server -- --bundle <centre-bundle.json> --port 4100
+npm run demo:setup
 ```
+
+Then launch the three processes in separate terminals:
+
+```bash
+# Terminal 1 — Central Next.js Application
+npm run dev
+
+# Terminal 2 — Representative Online Centre Runtime (port 4100)
+CENTRE_RUNTIME_OPERATOR_TOKEN="demo-operator-token-at-least-32-chars" \
+CENTRE_RUNTIME_PRIVATE_KEY_FILE="data/demo/online-centre-private.pem" \
+CENTRE_RUNTIME_PACKAGE_PUBLIC_KEY_FILE="data/demo/package-signing-public.pem" \
+npm run centre:local-server -- --bundle data/demo/online-centre-bundle.json --port 4100
+
+# Terminal 3 — Representative Offline Centre Runtime (port 4101)
+CENTRE_RUNTIME_OPERATOR_TOKEN="demo-operator-token-at-least-32-chars" \
+CENTRE_RUNTIME_PRIVATE_KEY_FILE="data/demo/offline-centre-private.pem" \
+CENTRE_RUNTIME_PACKAGE_PUBLIC_KEY_FILE="data/demo/package-signing-public.pem" \
+npm run centre:local-server -- --bundle data/demo/offline-centre-bundle.json --port 4101
+```
+
+*(For connected centres retrieving packages automatically without pre-exporting, pass `--central-url http://127.0.0.1:3000 --exam-id <examId> --centre-token <token>`.)*
+
+#### Single-Machine Simulated Testing vs. Real Disconnected LAN
+- **Single-machine simulation:** Run all three processes on `127.0.0.1` (`3000`, `4100`, `4101`) using the seeded `400`/`100` connectivity state. Simulated `OFFLINE` status does not prove real network isolation.
+- **Real multi-device disconnected LAN:** Run `npm run centre:local-server -- --host 0.0.0.0 --port 4101` on a dedicated centre LAN host with `CENTRE_RUNTIME_TLS_CERT_FILE` / `CENTRE_RUNTIME_TLS_KEY_FILE`, disconnect its upstream WAN/internet cable while keeping the local Wi-Fi/Ethernet switch active, and connect candidate PCs to `https://<lan-host>:4101/terminal`.
 
 ---
 

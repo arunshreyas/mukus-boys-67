@@ -7,8 +7,8 @@ import { Scanner } from "@tailwindcss/oxide";
 import {
   createLocalCentreHttpServer,
   LocalCentreRuntimeEngine,
-  type CentrePreDistributionBundle,
 } from "@/services/centre-runtime/local-lan-server";
+import { loadOrFetchCentreBundle } from "@/services/centre-runtime/bundle-sync";
 
 function getArg(name: string): string | undefined {
   const idx = process.argv.indexOf(name);
@@ -17,25 +17,13 @@ function getArg(name: string): string | undefined {
 }
 
 async function main() {
-  const bundlePath = getArg("--bundle");
+  const bundlePathArg = getArg("--bundle");
+  const centralUrl = getArg("--central-url") ?? process.env.CENTRE_RUNTIME_CENTRAL_URL;
+  const examId = getArg("--exam-id") ?? process.env.CENTRE_RUNTIME_EXAM_ID;
+  const authToken = getArg("--centre-token") ?? process.env.CENTRE_RUNTIME_AUTH_TOKEN;
   const port = Number(getArg("--port") ?? "4100");
   const host = getArg("--host") ?? "127.0.0.1";
   const statePathArg = getArg("--state");
-
-  if (!bundlePath || !fs.existsSync(bundlePath)) {
-    throw new Error(
-      "Usage: npm run centre:local-server -- --bundle <centre-bundle.json> [--port 4100] [--state <runtime.json>]"
-    );
-  }
-
-  const bundle = JSON.parse(fs.readFileSync(bundlePath, "utf8")) as CentrePreDistributionBundle;
-  const defaultState = path.join(
-    process.cwd(),
-    "data",
-    "centre-runtime",
-    bundle.centre.code,
-    `${bundle.exam.id}.runtime.json`
-  );
 
   const operatorToken = process.env.CENTRE_RUNTIME_OPERATOR_TOKEN;
   const centreKeyFile = process.env.CENTRE_RUNTIME_PRIVATE_KEY_FILE;
@@ -43,6 +31,28 @@ async function main() {
   if (!operatorToken || operatorToken.length < 32 || !centreKeyFile || !packageKeyFile) {
     throw new Error("Configure the local operator token, centre private key file and pinned package signing public key file");
   }
+
+  const packageSigningPublicKeyPem = fs.readFileSync(packageKeyFile, "utf8");
+  const { bundle, resumedFromDisk } = await loadOrFetchCentreBundle({
+    bundlePath: bundlePathArg,
+    centralUrl,
+    examId,
+    authToken,
+    packageSigningPublicKeyPem,
+  });
+  console.log(
+    resumedFromDisk
+      ? `Resumed verified encrypted bundle from disk (${bundle.centre.code})`
+      : `Downloaded, verified, and persisted encrypted bundle from central server (${bundle.centre.code})`
+  );
+
+  const defaultState = path.join(
+    process.cwd(),
+    "data",
+    "centre-runtime",
+    bundle.centre.code,
+    `${bundle.exam.id}.runtime.json`
+  );
 
   const styleSource = {
     base: process.cwd(),

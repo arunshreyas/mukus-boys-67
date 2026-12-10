@@ -17,6 +17,7 @@
     "users:validate": "tsx scripts/users-validate.ts",
     "trustee:bootstrap": "tsx scripts/bootstrap-trustee.ts",
     "exam:demo": "tsx scripts/demo-generate-exam.ts",
+    "demo:setup": "tsx scripts/demo-setup.ts",
     "scheduler:run": "tsx scripts/run-scheduler.ts",
     "phase2:e2e": "tsx scripts/e2e-phase2-integration.ts",
     "phase3:e2e": "tsx scripts/e2e-phase3-integration.ts",
