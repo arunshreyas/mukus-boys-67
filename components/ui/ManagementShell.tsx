@@ -19,7 +19,7 @@ export function ManagementShell({
   navItems,
   children,
 }: {
-  roleLabel: "ADMIN" | "TRUSTEE";
+  roleLabel: "ADMIN" | "SETTER" | "TRUSTEE" | "CENTRE_OPERATOR" | "INVESTIGATOR";
   actorName?: string;
   actorEmail?: string | null;
   navItems: readonly SidebarNavItem[];
@@ -27,6 +27,7 @@ export function ManagementShell({
 }) {
   const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const rootHref = navItems[0]?.href ?? "/";
 
   const navContent = (
     <div className="flex flex-col h-full justify-between gap-6">
@@ -66,7 +67,9 @@ export function ManagementShell({
 
         <nav aria-label={`${roleLabel} sidebar`} className="space-y-1">
           {navItems.map((item) => {
-            const active = pathname === item.href;
+            const active =
+              pathname === item.href ||
+              (item.href !== rootHref && pathname.startsWith(`${item.href}/`));
             return (
               <Link
                 key={item.href}

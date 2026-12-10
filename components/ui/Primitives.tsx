@@ -237,3 +237,153 @@ export function EmptyState({
     </div>
   );
 }
+
+export function LoadingSkeleton({ rows = 3 }: { rows?: number }) {
+  return (
+    <div className="space-y-3" aria-busy="true" aria-label="Loading">
+      {Array.from({ length: rows }).map((_, i) => (
+        <div
+          key={i}
+          className="h-14 rounded-lg border border-[#27272A] bg-[#111113] animate-pulse"
+        />
+      ))}
+    </div>
+  );
+}
+
+const LIFECYCLE_STAGES = [
+  "DRAFT",
+  "SCHEDULED",
+  "GENERATING",
+  "GENERATED",
+  "VALIDATING",
+  "VALIDATED",
+  "FROZEN",
+  "ENCRYPTED",
+  "DISTRIBUTED",
+  "RELEASED",
+  "IN_PROGRESS",
+  "CLOSED",
+] as const;
+
+export function LifecycleTimeline({ status }: { status: string }) {
+  const activeIdx = LIFECYCLE_STAGES.indexOf(
+    status as (typeof LIFECYCLE_STAGES)[number]
+  );
+  const isTerminalError = status === "FAILED" || status === "CANCELLED";
+
+  return (
+    <div className="space-y-2.5">
+      {isTerminalError && (
+        <FeedbackBanner
+          tone="error"
+          message={`Examination is currently in ${status} state.`}
+        />
+      )}
+      <div className="flex flex-wrap gap-1.5" aria-label={`Lifecycle stage: ${status}`}>
+        {LIFECYCLE_STAGES.map((stage, idx) => {
+          const isCurrent = stage === status;
+          const isDone = activeIdx > idx;
+          return (
+            <div
+              key={stage}
+              className={`px-2.5 py-1 rounded font-mono text-[10px] border transition-colors ${
+                isCurrent
+                  ? "border-[#FAFAFA] bg-[#FAFAFA] text-[#09090B] font-semibold"
+                  : isDone
+                  ? "border-[#22C55E]/40 bg-[#18181B] text-[#86EFAC]"
+                  : "border-[#27272A] bg-[#09090B] text-[#71717A]"
+              }`}
+            >
+              {stage}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+export function ConfirmModal({
+  open,
+  title,
+  description,
+  confirmLabel = "Confirm",
+  confirmVariant = "primary",
+  busy = false,
+  onCancel,
+  onConfirm,
+}: {
+  open: boolean;
+  title: string;
+  description: string;
+  confirmLabel?: string;
+  confirmVariant?: "primary" | "danger";
+  busy?: boolean;
+  onCancel: () => void;
+  onConfirm: () => void;
+}) {
+  if (!open) return null;
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="confirm-modal-title"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4"
+    >
+      <div className="max-w-md w-full rounded-lg border border-[#27272A] bg-[#111113] p-6 space-y-4 shadow-2xl">
+        <h3 id="confirm-modal-title" className="text-[16px] font-semibold text-[#FAFAFA]">
+          {title}
+        </h3>
+        <p className="text-[13px] leading-[19px] text-[#A1A1AA]">{description}</p>
+        <div className="flex justify-end gap-2 pt-2">
+          <ActionButton variant="secondary" disabled={busy} onClick={onCancel}>
+            Cancel
+          </ActionButton>
+          <ActionButton variant={confirmVariant} disabled={busy} onClick={onConfirm}>
+            {busy ? "Processing..." : confirmLabel}
+          </ActionButton>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function DetailDrawer({
+  open,
+  title,
+  subtitle,
+  onClose,
+  children,
+}: {
+  open: boolean;
+  title: string;
+  subtitle?: string;
+  onClose: () => void;
+  children: React.ReactNode;
+}) {
+  if (!open) return null;
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={title}
+      className="fixed inset-0 z-50 flex justify-end bg-black/70"
+    >
+      <div className="w-full max-w-xl bg-[#0C0C0E] border-l border-[#27272A] h-full overflow-y-auto p-6 space-y-5">
+        <div className="flex items-start justify-between gap-3 border-b border-[#27272A] pb-4">
+          <div className="space-y-1">
+            <h3 className="text-[16px] font-semibold text-[#FAFAFA]">{title}</h3>
+            {subtitle && (
+              <div className="font-mono text-[11px] text-[#71717A]">{subtitle}</div>
+            )}
+          </div>
+          <ActionButton variant="secondary" onClick={onClose}>
+            Close
+          </ActionButton>
+        </div>
+        {children}
+      </div>
+    </div>
+  );
+}
