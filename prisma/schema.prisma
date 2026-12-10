@@ -40,14 +40,31 @@ enum ImportBatchStatus {
 
 enum ExamStatus {
   DRAFT
+  SCHEDULED
   GENERATING
   GENERATED
+  VALIDATING
   VALIDATED
   FROZEN
+  ENCRYPTED
   DISTRIBUTED
   RELEASED
+  IN_PROGRESS
   CLOSED
   CANCELLED
+  FAILED
+}
+
+enum ExamMode {
+  DIGITAL
+  PHYSICAL
+}
+
+enum GenerationJobStatus {
+  PENDING
+  RUNNING
+  COMPLETED
+  FAILED
 }
 
 enum GenerationRunStatus {
@@ -257,9 +274,15 @@ model Exam {
   id                       String          @id @default(cuid())
   name                     String
   description              String?
+  deliveryMode             ExamMode        @default(PHYSICAL)
+  registrationOpenAt       DateTime?
+  registrationCloseAt      DateTime?
+  generationStartAt        DateTime?
+  distributionDeadline     DateTime?
+  releaseTime              DateTime
   startTime                DateTime
   endTime                  DateTime
-  releaseTime              DateTime
+  durationMinutes          Int             @default(180)
   status                   ExamStatus      @default(DRAFT)
   questionCount            Int             @default(90)
   questionsPerTopic        Int             @default(9)
@@ -276,8 +299,10 @@ model Exam {
   examCentres              ExamCentre[]
   papers                   Paper[]
   generationRuns           GenerationRun[]
+  generationJobs           GenerationJob[]
   fairnessReports          FairnessReport[]
   connectivitySnapshots    ExamConnectivitySnapshot[]
+  assignmentCommitment     AssignmentCommitment?
   examEnrollments          ExamEnrollment[]
   examAttempts             ExamAttempt[]
   examResults              ExamResult[]
@@ -361,7 +386,9 @@ model FairnessReport {
   minimumExpectedScore Float
   maximumExpectedScore Float
   meanExpectedScore    Float
+  standardDeviation    Float         @default(0)
   scoreSpread          Float
+  threshold            Float         @default(0.5)
   passed               Boolean
   createdAt            DateTime      @default(now())
 
@@ -486,4 +513,43 @@ model ExamResult {
   exam        Exam        @relation(fields: [examId], references: [id], onDelete: Cascade)
 
   @@index([studentId, examId])
+}
+
+model GenerationJob {
+  id              String              @id @default(cuid())
+  examId          String
+  status          GenerationJobStatus @default(PENDING)
+  scheduledFor    DateTime
+  randomSeed      String
+  attempts        Int                 @default(0)
+  maxAttempts     Int                 @default(3)
+  lockedAt        DateTime?
+  completedAt     DateTime?
+  lastError       String?
+  generationRunId String?
+  createdBy       String
+  createdAt       DateTime            @default(now())
+  updatedAt       DateTime            @default(now()) @updatedAt
+
+  exam            Exam                @relation(fields: [examId], references: [id], onDelete: Cascade)
+
+  @@index([status, scheduledFor])
+  @@index([examId])
+}
+
+model AssignmentCommitment {
+  id                   String   @id @default(cuid())
+  examId               String   @unique
+  generationRunId      String
+  manifestVersion      String
+  manifestJson         Json
+  commitmentHash       String
+  signature            String
+  signingKeyId         String
+  publicKeyFingerprint String
+  publicKeyPem         String
+  isDevKey             Boolean  @default(false)
+  createdAt            DateTime @default(now())
+
+  exam                 Exam     @relation(fields: [examId], references: [id], onDelete: Cascade)
 }

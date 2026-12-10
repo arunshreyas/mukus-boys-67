@@ -12,23 +12,33 @@ export class LifecycleError extends Error {
 }
 
 const ALLOWED_TRANSITIONS: Readonly<Record<ExamStatus, readonly ExamStatus[]>> = {
-  DRAFT: ["GENERATING", "CANCELLED"],
-  GENERATING: ["GENERATED", "DRAFT", "CANCELLED"],
-  GENERATED: ["GENERATING", "VALIDATED", "CANCELLED"],
+  DRAFT: ["SCHEDULED", "GENERATING", "CANCELLED"],
+  SCHEDULED: ["GENERATING", "DRAFT", "CANCELLED"],
+  GENERATING: ["GENERATED", "FAILED", "DRAFT", "CANCELLED"],
+  GENERATED: ["VALIDATING", "GENERATING", "VALIDATED", "CANCELLED"],
+  VALIDATING: ["VALIDATED", "FAILED", "CANCELLED"],
   VALIDATED: ["GENERATING", "FROZEN", "CANCELLED"],
   FROZEN: ["CLOSED", "CANCELLED"],
+  ENCRYPTED: ["DISTRIBUTED", "CLOSED"],
   DISTRIBUTED: ["RELEASED", "CLOSED"],
-  RELEASED: ["CLOSED"],
+  RELEASED: ["IN_PROGRESS", "CLOSED"],
+  IN_PROGRESS: ["CLOSED"],
+  FAILED: ["SCHEDULED", "GENERATING", "DRAFT", "CANCELLED"],
   CLOSED: [],
   CANCELLED: [],
 };
 
 export function assertValidExamTransition(from: ExamStatus, to: ExamStatus): void {
-  if (to === "DISTRIBUTED" || to === "RELEASED") {
+  if (
+    to === "ENCRYPTED" ||
+    to === "DISTRIBUTED" ||
+    to === "RELEASED" ||
+    to === "IN_PROGRESS"
+  ) {
     throw new LifecycleError(
       409,
       "SECURITY_SUBSYSTEM_UNAVAILABLE",
-      `Transition to ${to} is disabled until cryptographic distribution and trustee release are implemented`
+      `Transition to ${to} is disabled until Phase 3 cryptographic encryption and release are implemented`
     );
   }
   const allowed = ALLOWED_TRANSITIONS[from] ?? [];

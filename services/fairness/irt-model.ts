@@ -12,6 +12,7 @@ export interface AbilityFairnessMetrics {
   minimumExpectedScore: number;
   maximumExpectedScore: number;
   meanExpectedScore: number;
+  standardDeviation: number;
   scoreSpread: number;
   passed: boolean;
 }
@@ -78,11 +79,14 @@ export function evaluateBatchFairness(
       sum += v;
     }
     const spread = max - min;
+    const mean = sum / vals.length;
+    const variance = vals.reduce((acc, v) => acc + (v - mean) ** 2, 0) / vals.length;
     return {
       abilityLevel: level,
       minimumExpectedScore: min,
       maximumExpectedScore: max,
-      meanExpectedScore: sum / vals.length,
+      meanExpectedScore: mean,
+      standardDeviation: Math.sqrt(variance),
       scoreSpread: spread,
       passed: spread <= threshold,
     };

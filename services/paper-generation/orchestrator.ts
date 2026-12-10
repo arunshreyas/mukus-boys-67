@@ -39,7 +39,7 @@ export async function executeExamGeneration(params: {
   const lock = await prisma.exam.updateMany({
     where: {
       id: params.examId,
-      status: { in: ["DRAFT", "GENERATED", "VALIDATED"] },
+      status: { in: ["DRAFT", "SCHEDULED", "GENERATED", "VALIDATED", "FAILED"] },
     },
     data: { status: "GENERATING" },
   });
@@ -163,7 +163,9 @@ export async function executeExamGeneration(params: {
         minimumExpectedScore: m.minimumExpectedScore,
         maximumExpectedScore: m.maximumExpectedScore,
         meanExpectedScore: m.meanExpectedScore,
+        standardDeviation: m.standardDeviation,
         scoreSpread: m.scoreSpread,
+        threshold: existing.fairnessThreshold,
         passed: m.passed,
       })),
     });
