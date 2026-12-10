@@ -397,6 +397,12 @@ export default function AdminExamsPage() {
                       </>
                     )}
                     <Link
+                      href={`/admin/exams/${ex.id}`}
+                      className="inline-flex items-center rounded-md border border-[#FAFAFA]/40 bg-[#18181B] px-3 py-1.5 text-[12px] font-medium text-[#FAFAFA] hover:bg-[#1F1F23]"
+                    >
+                      Exam detail cockpit
+                    </Link>
+                    <Link
                       href={`/admin/generation?examId=${ex.id}`}
                       className="inline-flex items-center rounded-md border border-[#27272A] bg-[#18181B] px-3 py-1.5 text-[12px] font-medium text-[#FAFAFA] hover:bg-[#1F1F23]"
                     >

@@ -13,12 +13,14 @@ const ADMIN_NAV: readonly SidebarNavItem[] = [
   { href: "/admin/exams", label: "Examinations" },
   { href: "/admin/generation", label: "Generation & Fairness" },
   { href: "/admin/release", label: "Distribution & Release" },
+  { href: "/admin/results", label: "Results & Evaluation" },
   { href: "/admin/centres", label: "Exam Centres" },
   { href: "/admin/question-bank", label: "Question Bank" },
   { href: "/admin/users", label: "Users & Roles" },
   { href: "/admin/request-logs", label: "Request Logs" },
   { href: "/admin/audit-logs", label: "Audit Trail" },
   { href: "/admin/incidents", label: "Incidents" },
+  { href: "/admin/settings", label: "Settings" },
 ];
 
 async function AdminAuthGate({ children }: { children: React.ReactNode }) {
