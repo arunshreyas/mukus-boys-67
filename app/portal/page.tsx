@@ -2,11 +2,39 @@ import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import { SignInButton } from "@clerk/nextjs";
-import { getCurrentUser } from "@/lib/auth/auth-service";
+import { AuthError, getCurrentUser } from "@/lib/auth/auth-service";
 import { resolveRoleRedirectPath } from "@/lib/auth/role-redirects";
 
 async function PortalGate() {
-  const actor = await getCurrentUser();
+  let actor = null;
+  let authErrorMsg: string | null = null;
+  try {
+    actor = await getCurrentUser();
+  } catch (err) {
+    authErrorMsg =
+      err instanceof AuthError
+        ? err.message
+        : "Unable to resolve institutional account identity.";
+  }
+
+  if (authErrorMsg) {
+    return (
+      <div className="min-h-screen bg-[#09090B] text-[#FAFAFA] flex items-center justify-center p-6">
+        <div className="max-w-md w-full rounded-lg border border-[#27272A] bg-[#111113] p-6 space-y-4">
+          <h1 className="text-[20px] font-semibold tracking-[-0.3px]">
+            Access restricted
+          </h1>
+          <p className="text-[13px] leading-[19px] text-[#A1A1AA]">{authErrorMsg}</p>
+          <Link
+            href="/"
+            className="inline-flex rounded-md border border-[#27272A] bg-[#18181B] px-4 py-2 text-[13px] font-medium text-[#FAFAFA]"
+          >
+            Back home
+          </Link>
+        </div>
+      </div>
+    );
+  }
 
   if (!actor) {
     return (

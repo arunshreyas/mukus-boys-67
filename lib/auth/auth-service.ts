@@ -90,28 +90,47 @@ export async function provisionDefaultStudentFromClerk(
     email ||
     "Student User";
 
-  return prisma.user.create({
-    data: {
-      clerkId: clerkUserId,
-      email,
-      name,
-      role: "STUDENT",
-      status: "ACTIVE",
-      isSynthetic: false,
-      identityLinked: true,
-    },
-    select: {
-      id: true,
-      clerkId: true,
-      email: true,
-      name: true,
-      role: true,
-      status: true,
-      centreId: true,
-      isSynthetic: true,
-      identityLinked: true,
-    },
-  });
+  try {
+    return await prisma.user.create({
+      data: {
+        clerkId: clerkUserId,
+        email,
+        name,
+        role: "STUDENT",
+        status: "ACTIVE",
+        isSynthetic: false,
+        identityLinked: true,
+      },
+      select: {
+        id: true,
+        clerkId: true,
+        email: true,
+        name: true,
+        role: true,
+        status: true,
+        centreId: true,
+        isSynthetic: true,
+        identityLinked: true,
+      },
+    });
+  } catch (err) {
+    // Handle concurrent first-login provisioning race conditions idempotently
+    if (err && typeof err === "object" && "code" in err && err.code === "P2002") {
+      const winner = await resolveUserByClerkId(clerkUserId);
+      if (winner) return winner;
+      if (email) {
+        const emailOwner = await prisma.user.findUnique({ where: { email } });
+        if (emailOwner && emailOwner.clerkId !== clerkUserId) {
+          throw new AuthError(
+            403,
+            "EMAIL_RESERVED",
+            "This email belongs to an existing provisioned account; use your invitation link or contact an administrator"
+          );
+        }
+      }
+    }
+    throw err;
+  }
 }
 
 export async function getCurrentUser(): Promise<ActorIdentity | null> {
