@@ -49,11 +49,13 @@ export const linkIdentitySchema = z.object({
 export const createExamSchema = z.object({
   name: z.string().trim().min(3).max(160),
   description: z.string().trim().max(1000).optional(),
+  instructions: z.string().trim().max(2000).optional(),
   deliveryMode: z.literal("DIGITAL").default("DIGITAL"),
   registrationOpenAt: z.coerce.date().optional(),
   registrationCloseAt: z.coerce.date().optional(),
   generationStartAt: z.coerce.date().optional(),
   distributionDeadline: z.coerce.date().optional(),
+  reportingTime: z.coerce.date().optional(),
   releaseTime: z.coerce.date(),
   startTime: z.coerce.date(),
   endTime: z.coerce.date(),

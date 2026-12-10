@@ -23,8 +23,9 @@ export async function POST(req: NextRequest) {
 
     const body = await req.json().catch(() => ({}));
     const limit = typeof body?.limit === "number" && body.limit > 0 && body.limit <= 20 ? body.limit : 5;
+    const examId = typeof body?.examId === "string" && body.examId.trim().length > 0 ? body.examId.trim() : undefined;
 
-    const summary = await runDueGenerationJobs({ limit, actorId, actorRole });
+    const summary = await runDueGenerationJobs({ limit, examId, actorId, actorRole });
     return NextResponse.json(summary);
   } catch (err) {
     if (err instanceof Error && err.message.includes("Authentication")) {

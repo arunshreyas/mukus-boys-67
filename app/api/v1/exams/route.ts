@@ -91,6 +91,8 @@ export async function POST(req: NextRequest) {
       releaseTime,
       startTime,
       endTime,
+      reportingTime,
+      instructions,
       registrationOpenAt,
       registrationCloseAt,
       generationStartAt,
@@ -104,28 +106,46 @@ export async function POST(req: NextRequest) {
         requestId
       );
     }
+    if (reportingTime && reportingTime > startTime) {
+      return apiError(
+        422,
+        "INVALID_REPORTING_TIME",
+        "Candidate reporting time must be earlier than or equal to startTime",
+        requestId
+      );
+    }
     if (registrationOpenAt && registrationCloseAt && registrationOpenAt >= registrationCloseAt) {
       return apiError(422, "INVALID_REGISTRATION_WINDOW", "registrationOpenAt must precede registrationCloseAt", requestId);
     }
 
-    const { exam, assignedCentresCount } = await prisma.$transaction(async (tx) => {
+    const genTarget = generationStartAt ?? new Date(releaseTime.getTime() - 3 * 3600_000);
+    const distTarget = distributionDeadline ?? new Date(releaseTime.getTime() - 30 * 60_000);
+    const composedDescription = [
+      parsed.data.description?.trim(),
+      reportingTime ? `Reporting time: ${reportingTime.toISOString()}` : null,
+      instructions?.trim() ? `Instructions: ${instructions.trim()}` : null,
+    ]
+      .filter(Boolean)
+      .join("\n\n") || null;
+
+    const { exam, assignedCentresCount, jobId } = await prisma.$transaction(async (tx) => {
       const created = await tx.exam.create({
         data: {
           name: parsed.data.name,
-          description: parsed.data.description ?? null,
+          description: composedDescription,
           deliveryMode: parsed.data.deliveryMode,
           registrationOpenAt: registrationOpenAt ?? null,
           registrationCloseAt: registrationCloseAt ?? null,
-          generationStartAt: generationStartAt ?? new Date(releaseTime.getTime() - 3 * 3600_000),
-          distributionDeadline: distributionDeadline ?? new Date(releaseTime.getTime() - 30 * 60_000),
+          generationStartAt: genTarget,
+          distributionDeadline: distTarget,
           releaseTime,
           startTime,
           endTime,
           durationMinutes: parsed.data.durationMinutes,
-          fairnessThreshold: parsed.data.fairnessThreshold,
-          requiredTrusteeApprovals: parsed.data.requiredTrusteeApprovals,
+          fairnessThreshold: 0.5,
+          requiredTrusteeApprovals: 3,
           createdBy: actor.id,
-          status: "DRAFT",
+          status: "SCHEDULED",
         },
       });
 
@@ -145,7 +165,17 @@ export async function POST(req: NextRequest) {
         });
       }
 
-      return { exam: created, assignedCentresCount: activeCentres.length };
+      const job = await tx.generationJob.create({
+        data: {
+          examId: created.id,
+          status: "PENDING",
+          scheduledFor: genTarget,
+          randomSeed: `sched-${created.id}-${Date.now()}`,
+          createdBy: actor.id,
+        },
+      });
+
+      return { exam: created, assignedCentresCount: activeCentres.length, jobId: job.id };
     });
 
     await recordAuditEvent({
@@ -159,10 +189,11 @@ export async function POST(req: NextRequest) {
       metadata: {
         assignedCentresCount,
         deliveryMode: exam.deliveryMode,
+        jobId,
       },
     });
 
-    return NextResponse.json({ ...exam, assignedCentresCount }, { status: 201 });
+    return NextResponse.json({ ...exam, assignedCentresCount, jobId }, { status: 201 });
   } catch (err) {
     return handleApiError(err, requestId);
   }

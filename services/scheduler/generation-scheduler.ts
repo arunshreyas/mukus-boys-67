@@ -7,6 +7,9 @@ import {
   LifecycleError,
 } from "@/services/exams/lifecycle";
 import { executeExamGeneration } from "@/services/paper-generation/orchestrator";
+import { freezeAndSignExamCommitment } from "@/services/commitments/assignment-commitment";
+import { encryptExamPapers } from "@/services/crypto/paper-package";
+import { prepareExamDistribution } from "@/services/distribution/distribution-service";
 
 export function computeDefaultScheduleTargets(releaseTime: Date) {
   return {
@@ -88,6 +91,7 @@ export async function scheduleExamGeneration(params: {
 
 export async function runDueGenerationJobs(params: {
   limit?: number;
+  examId?: string;
   actorId?: string;
   actorRole?: string;
 } = {}) {
@@ -98,7 +102,7 @@ export async function runDueGenerationJobs(params: {
 
   const candidates = await prisma.generationJob.findMany({
     where: {
-      scheduledFor: { lte: now },
+      ...(params.examId ? { examId: params.examId } : { scheduledFor: { lte: now } }),
       OR: [
         { status: "PENDING" },
         { status: "FAILED" },
@@ -112,6 +116,7 @@ export async function runDueGenerationJobs(params: {
     jobId: string;
     examId: string;
     status: "COMPLETED" | "FAILED" | "SKIPPED";
+    finalExamStatus?: string;
     generationRunId?: string;
     error?: string;
   }> = [];
@@ -132,20 +137,63 @@ export async function runDueGenerationJobs(params: {
     });
     if (claim.count === 0) continue;
 
+    const requestId = crypto.randomUUID();
     try {
-      const exec = await executeExamGeneration({
-        examId: job.examId,
-        actorId,
-        actorRole,
-        seed: job.randomSeed,
+      let currentExam = await prisma.exam.findUnique({
+        where: { id: job.examId },
+        select: { id: true, status: true, distributionDeadline: true },
       });
+      if (!currentExam) {
+        throw new LifecycleError(422, "EXAM_NOT_FOUND", "Examination not found");
+      }
+
+      let generationRunId: string | undefined = job.generationRunId ?? undefined;
+
+      if (["DRAFT", "SCHEDULED", "FAILED"].includes(currentExam.status)) {
+        const exec = await executeExamGeneration({
+          examId: job.examId,
+          actorId,
+          actorRole,
+          seed: job.randomSeed,
+        });
+        generationRunId = exec.generationRunId;
+        currentExam = { ...currentExam, status: "VALIDATED" };
+      }
+
+      if (currentExam.status === "VALIDATED") {
+        await freezeAndSignExamCommitment({
+          examId: job.examId,
+          actorId,
+          actorRole,
+          requestId,
+        });
+        currentExam = { ...currentExam, status: "FROZEN" };
+      }
+
+      if (currentExam.status === "FROZEN") {
+        await encryptExamPapers({
+          examId: job.examId,
+          actorId,
+          requestId,
+        });
+        currentExam = { ...currentExam, status: "ENCRYPTED" };
+      }
+
+      if (currentExam.status === "ENCRYPTED") {
+        await prepareExamDistribution({
+          examId: job.examId,
+          actorId,
+          requestId,
+        });
+        currentExam = { ...currentExam, status: "DISTRIBUTED" };
+      }
 
       await prisma.generationJob.update({
         where: { id: job.id },
         data: {
           status: "COMPLETED",
           completedAt: new Date(),
-          generationRunId: exec.generationRunId,
+          generationRunId,
           lastError: null,
         },
       });
@@ -154,7 +202,8 @@ export async function runDueGenerationJobs(params: {
         jobId: job.id,
         examId: job.examId,
         status: "COMPLETED",
-        generationRunId: exec.generationRunId,
+        finalExamStatus: currentExam.status,
+        generationRunId,
       });
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Scheduler execution error";

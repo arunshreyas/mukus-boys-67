@@ -318,74 +318,23 @@ export default function TrusteeExamDetailPage() {
       {feedback && <FeedbackBanner tone={feedback.tone} message={feedback.message} />}
 
       <Panel
-        title="Examination lifecycle control"
-        subtitle="Operational lifecycle steps are sequential; cryptographic release still requires 3-of-5 independent trustee votes and Trusted-Time Authority verification at T."
+        title="Automated national examination lifecycle"
+        subtitle="Generation, IRT fairness, commitment freezing, AES-256-GCM encryption, and 500-centre distribution run automatically on schedule. Trustee approvals and result publication remain explicit authorised human actions."
         rightSlot={<StatusPill label={exam.status} tone={exam.status === "FAILED" || exam.status === "CANCELLED" ? "danger" : "success"} />}
       >
         <LifecycleTimeline status={exam.status} />
         <div className="mt-5 flex flex-wrap items-center gap-2 border-t border-[#27272A] pt-4">
-          {["DRAFT", "SCHEDULED", "FAILED", "GENERATED", "VALIDATED"].includes(exam.status) &&
-            exam._count.examCentres < 500 && (
-              <ActionButton
-                variant="secondary"
-                disabled={busy}
-                onClick={() => runPostAction(`/api/v1/exams/${exam.id}/centres`, "Assign 500 centres")}
-              >
-                Assign 500 centres
-              </ActionButton>
-            )}
-          {["DRAFT", "FAILED"].includes(exam.status) && (
-            <ActionButton
-              variant="secondary"
-              disabled={busy}
-              onClick={() => runPostAction(`/api/v1/exams/${exam.id}/schedule`, "Schedule generation")}
-            >
-              Schedule auto-generation
-            </ActionButton>
-          )}
-          {["DRAFT", "SCHEDULED", "FAILED", "GENERATED", "VALIDATED"].includes(exam.status) && (
+          {["DRAFT", "SCHEDULED", "FAILED", "GENERATED", "VALIDATED", "FROZEN", "ENCRYPTED"].includes(exam.status) && (
             <ActionButton
               variant="primary"
               disabled={busy}
-              onClick={() => runPostAction(`/api/v1/exams/${exam.id}/generate`, "Generate 500 papers")}
+              onClick={() =>
+                runPostAction("/api/v1/scheduler/run", "Run / retry automated preparation", {
+                  examId: exam.id,
+                })
+              }
             >
-              Generate &amp; optimise 500 papers
-            </ActionButton>
-          )}
-          {["GENERATED", "VALIDATED"].includes(exam.status) && (
-            <ActionButton
-              variant="secondary"
-              disabled={busy}
-              onClick={() => runPostAction(`/api/v1/exams/${exam.id}/validate`, "Independent fairness validation")}
-            >
-              Run independent validator
-            </ActionButton>
-          )}
-          {exam.status === "VALIDATED" && (
-            <ActionButton
-              variant="primary"
-              disabled={busy || !(fairness.length === 3 && fairness.every((f) => f.passed))}
-              onClick={() => runPostAction(`/api/v1/exams/${exam.id}/freeze`, "Freeze & sign commitment")}
-            >
-              Freeze &amp; sign commitment
-            </ActionButton>
-          )}
-          {exam.status === "FROZEN" && (
-            <ActionButton
-              variant="primary"
-              disabled={busy}
-              onClick={() => runPostAction(`/api/v1/exams/${exam.id}/encrypt`, "Encrypt 500 packages")}
-            >
-              Encrypt 500 packages
-            </ActionButton>
-          )}
-          {exam.status === "ENCRYPTED" && (
-            <ActionButton
-              variant="primary"
-              disabled={busy}
-              onClick={() => runPostAction(`/api/v1/exams/${exam.id}/distribute`, "Distribute to 500 centres")}
-            >
-              Distribute to 500 centres
+              {exam.status === "FAILED" ? "Retry failed preparation" : "Run automated preparation now"}
             </ActionButton>
           )}
           {canCastVote && readiness?.commitment?.commitmentHash && (

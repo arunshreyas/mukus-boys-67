@@ -65,6 +65,9 @@ export default function TrusteeExamsPage() {
   const [releaseLocal, setReleaseLocal] = useState(() =>
     toLocalDatetimeInput(new Date(Date.now() + 4 * 3600_000))
   );
+  const [reportingLocal, setReportingLocal] = useState(() =>
+    toLocalDatetimeInput(new Date(Date.now() + 4.25 * 3600_000))
+  );
   const [startLocal, setStartLocal] = useState(() =>
     toLocalDatetimeInput(new Date(Date.now() + 4.5 * 3600_000))
   );
@@ -72,6 +75,7 @@ export default function TrusteeExamsPage() {
     toLocalDatetimeInput(new Date(Date.now() + 7.5 * 3600_000))
   );
   const [durationMinutes, setDurationMinutes] = useState("180");
+  const [instructions, setInstructions] = useState("");
 
   const loadExams = useCallback(async () => {
     const res = await fetch("/api/v1/exams");
@@ -91,16 +95,22 @@ export default function TrusteeExamsPage() {
     setFeedback(null);
 
     const releaseDate = new Date(releaseLocal);
+    const reportingDate = new Date(reportingLocal);
     const startDate = new Date(startLocal);
     const endDate = new Date(endLocal);
     const duration = Number(durationMinutes);
 
     if (
       Number.isNaN(releaseDate.getTime()) ||
+      Number.isNaN(reportingDate.getTime()) ||
       Number.isNaN(startDate.getTime()) ||
       Number.isNaN(endDate.getTime())
     ) {
-      setFeedback({ tone: "error", message: "Please enter valid local release, start, and end date/times." });
+      setFeedback({ tone: "error", message: "Please enter valid local release, reporting, start, and end date/times." });
+      return;
+    }
+    if (reportingDate.getTime() > startDate.getTime()) {
+      setFeedback({ tone: "error", message: "Candidate reporting time must be earlier than or equal to start time." });
       return;
     }
     if (releaseDate.getTime() > startDate.getTime()) {
@@ -128,7 +138,9 @@ export default function TrusteeExamsPage() {
         body: JSON.stringify({
           name: name.trim(),
           description: description.trim() || undefined,
+          instructions: instructions.trim() || undefined,
           deliveryMode: "DIGITAL",
+          reportingTime: reportingDate.toISOString(),
           releaseTime: releaseDate.toISOString(),
           startTime: startDate.toISOString(),
           endTime: endDate.toISOString(),
@@ -142,9 +154,10 @@ export default function TrusteeExamsPage() {
       }
       setName("");
       setDescription("");
+      setInstructions("");
       setFeedback({
         tone: "success",
-        message: `National examination created (${d.id}) with ${d.assignedCentresCount ?? 500} active centres assigned.`,
+        message: `National examination scheduled (${d.id}) with ${d.assignedCentresCount ?? 500} centres. Automated preparation queued for T - 3h.`,
       });
       await loadExams();
     } finally {
@@ -266,7 +279,7 @@ export default function TrusteeExamsPage() {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
             <div>
               <FieldLabel htmlFor="ex-rel">Authorised release ({timeZoneLabel})</FieldLabel>
               <TextInput
@@ -274,6 +287,16 @@ export default function TrusteeExamsPage() {
                 type="datetime-local"
                 value={releaseLocal}
                 onChange={(e) => setReleaseLocal(e.target.value)}
+                required
+              />
+            </div>
+            <div>
+              <FieldLabel htmlFor="ex-rep">Candidate reporting ({timeZoneLabel})</FieldLabel>
+              <TextInput
+                id="ex-rep"
+                type="datetime-local"
+                value={reportingLocal}
+                onChange={(e) => setReportingLocal(e.target.value)}
                 required
               />
             </div>
@@ -309,6 +332,17 @@ export default function TrusteeExamsPage() {
                 required
               />
             </div>
+          </div>
+
+          <div>
+            <FieldLabel htmlFor="ex-inst">Examination instructions (optional)</FieldLabel>
+            <TextArea
+              id="ex-inst"
+              rows={2}
+              value={instructions}
+              onChange={(e) => setInstructions(e.target.value)}
+              placeholder="Candidates must report to their assigned centre workstation 15 minutes before start."
+            />
           </div>
 
           <div>
