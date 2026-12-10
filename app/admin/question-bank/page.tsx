@@ -1,5 +1,5 @@
-import { QuestionBankDashboard } from "@/components/features/QuestionBankDashboard";
+import { redirect } from "next/navigation";
 
-export default function AdminQuestionBankPage() {
-  return <QuestionBankDashboard />;
+export default function LegacyAdminRedirectPage() {
+  redirect("/trustee/question-bank");
 }
