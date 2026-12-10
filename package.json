@@ -18,6 +18,7 @@
     "admin:create": "tsx scripts/create-admin.ts",
     "exam:demo": "tsx scripts/demo-generate-exam.ts",
     "scheduler:run": "tsx scripts/run-scheduler.ts",
+    "phase2:e2e": "tsx scripts/e2e-phase2-integration.ts",
     "centres:simulate": "tsx scripts/centres-simulate.ts",
     "centres:validate": "tsx scripts/centres-validate.ts",
     "centres:stats": "tsx scripts/centres-stats.ts",

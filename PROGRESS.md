@@ -34,3 +34,8 @@
   - Added `InvitationStatus`, `PrivilegedInvitation`, `StudentProfile`, `ExamEnrollment`, `ExamAttempt`, `StudentAnswer`, and `ExamResult` via migration `0006_hybrid_registration_student_models`.
   - Built privileged invitation issuance/acceptance (`services/auth/invitations.ts`), student registration & published-result isolation (`services/auth/student-registration.ts`), server-side role redirects (`lib/auth/role-redirects.ts`), and hardened `user.created` webhook against privileged email collisions.
   - Added `/api/v1/users/:id/invite`, `/api/v1/invitations/accept`, `/api/v1/students/register`, `/api/v1/students/me`, and `/api/v1/auth/redirect`.
+- **Phase 1 & Phase 2 Completion Gate:**
+  - Serialised `AuditLog` hash-chain appends via PostgreSQL advisory lock (`lib/audit/audit-log.ts`) and added `verifyAuditLogChain()` (`lib/audit/verify-chain.ts`).
+  - Added `ExamMode` (`DIGITAL`/`PHYSICAL`), extended `ExamStatus`, `GenerationJob`, and `AssignmentCommitment` via migration `0007_phase2_scheduler_commitments`.
+  - Implemented durable scheduler (`services/scheduler/generation-scheduler.ts`, `scripts/run-scheduler.ts`, `/api/v1/scheduler/run`) and Ed25519 signed assignment commitments (`services/commitments/assignment-commitment.ts`, `/api/v1/exams/:id/commitment*`).
+  - Completed Phase 1 (`db:validate` 17/17, `users:validate` 7/7, `centres:validate` 6/6) and Phase 2 E2E (`npm run phase2:e2e`, Exam `cmxhi5ee90000rkwej32wd3pd`: 500 papers, 45,000 assignments, spreads 0.4864 / 0.4355 / 0.4782, Ed25519 commitment verified). See [PHASE_1_REPORT.md](docs/PHASE_1_REPORT.md), [PHASE_2_REPORT.md](docs/PHASE_2_REPORT.md), and [FAIRNESS_REPORT.md](docs/FAIRNESS_REPORT.md).
