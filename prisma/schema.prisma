@@ -91,6 +91,49 @@ enum InvitationStatus {
   EXPIRED
 }
 
+enum CredentialStatus {
+  PENDING
+  ACTIVE
+  ROTATED
+  REVOKED
+}
+
+enum DistributionStatus {
+  PENDING
+  AVAILABLE
+  DOWNLOADING
+  DOWNLOADED
+  VERIFIED
+  FAILED
+}
+
+enum ReleaseChannel {
+  ONLINE_API
+  OFFLINE_SMS_COMPACT
+}
+
+enum IncidentSeverity {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+enum IncidentStatus {
+  OPEN
+  INVESTIGATING
+  RESOLVED
+  DISMISSED
+}
+
+enum LeakCaseStatus {
+  OPEN
+  ANALYSING
+  COMPLETED
+  INCONCLUSIVE
+  CLOSED
+}
+
 model Centre {
   id                    String                     @id @default(cuid())
   code                  String                     @unique
@@ -112,6 +155,11 @@ model Centre {
   papers                Paper[]
   connectivitySnapshots ExamConnectivitySnapshot[]
   examEnrollments       ExamEnrollment[]
+  credentials           CentreCredential[]
+  encryptedPackages     EncryptedPaperPackage[]
+  paperDistributions    PaperDistribution[]
+  releaseEnvelopes      ReleaseEnvelope[]
+  releaseReceipts       CentreReleaseReceipt[]
 
   @@index([status])
   @@index([connectivityStatus])
@@ -139,6 +187,7 @@ model User {
   examEnrollments    ExamEnrollment[]
   examAttempts       ExamAttempt[]
   examResults        ExamResult[]
+  releaseApprovals   ReleaseApproval[]
 
   @@index([role])
   @@index([centreId])
@@ -306,6 +355,14 @@ model Exam {
   examEnrollments          ExamEnrollment[]
   examAttempts             ExamAttempt[]
   examResults              ExamResult[]
+  encryptedPackages        EncryptedPaperPackage[]
+  paperDistributions       PaperDistribution[]
+  releasePolicy            ReleasePolicy?
+  releaseApprovals         ReleaseApproval[]
+  trustedTimeAuthorization TrustedTimeAuthorization?
+  releaseEnvelopes         ReleaseEnvelope[]
+  releaseEvents            ReleaseEvent[]
+  releaseReceipts          CentreReleaseReceipt[]
 
   @@index([status])
   @@index([createdBy])
@@ -340,6 +397,7 @@ model Paper {
   centre                   Centre          @relation(fields: [centreId], references: [id], onDelete: Cascade)
   paperQuestions           PaperQuestion[]
   examAttempts             ExamAttempt[]
+  encryptedPackage         EncryptedPaperPackage?
 
   @@unique([examId, centreId])
   @@index([examId, questionSetHash])
@@ -552,4 +610,281 @@ model AssignmentCommitment {
   createdAt            DateTime @default(now())
 
   exam                 Exam     @relation(fields: [examId], references: [id], onDelete: Cascade)
+}
+
+model CentreCredential {
+  id                   String           @id @default(cuid())
+  centreId             String
+  keyVersion           Int
+  algorithm            String           @default("X25519")
+  publicKeyPem         String
+  publicKeyFingerprint String           @unique
+  status               CredentialStatus @default(PENDING)
+  isDevKey             Boolean          @default(false)
+  enrolledAt           DateTime         @default(now())
+  activatedAt          DateTime?
+  revokedAt            DateTime?
+  revokedReason        String?
+  createdBy            String?
+
+  centre               Centre           @relation(fields: [centreId], references: [id], onDelete: Cascade)
+
+  @@unique([centreId, keyVersion])
+  @@index([centreId, status])
+}
+
+model EncryptedPaperPackage {
+  id                    String             @id @default(cuid())
+  examId                String
+  centreId              String
+  paperId               String             @unique
+  packageVersion        Int                @default(1)
+  algorithm             String             @default("AES-256-GCM")
+  protocolVersion       String             @default("gp-release-v1")
+  ephemeralPublicKeyPem String
+  ivBase64              String
+  authTagBase64         String
+  aad                   String
+  ciphertextBase64      String
+  ciphertextSha256      String
+  assetHashesJson       Json
+  manifestJson          Json
+  manifestHash          String
+  manifestSignature     String
+  signingKeyId          String
+  publicKeyFingerprint  String
+  commitmentHash        String
+  createdAt             DateTime           @default(now())
+
+  exam                  Exam               @relation(fields: [examId], references: [id], onDelete: Cascade)
+  centre                Centre             @relation(fields: [centreId], references: [id], onDelete: Cascade)
+  paper                 Paper              @relation(fields: [paperId], references: [id], onDelete: Cascade)
+  distribution          PaperDistribution?
+  releaseEnvelopes      ReleaseEnvelope[]
+  releaseReceipts       CentreReleaseReceipt[]
+
+  @@unique([examId, centreId, packageVersion])
+  @@index([examId, centreId])
+}
+
+model PaperDistribution {
+  id               String                @id @default(cuid())
+  examId           String
+  centreId         String
+  packageId        String                @unique
+  status           DistributionStatus    @default(PENDING)
+  downloadAttempts Int                   @default(0)
+  availableAt      DateTime?
+  downloadedAt     DateTime?
+  verifiedAt       DateTime?
+  acknowledgedAt   DateTime?
+  failureReason    String?
+  updatedAt        DateTime              @default(now()) @updatedAt
+
+  exam             Exam                  @relation(fields: [examId], references: [id], onDelete: Cascade)
+  centre           Centre                @relation(fields: [centreId], references: [id], onDelete: Cascade)
+  package          EncryptedPaperPackage @relation(fields: [packageId], references: [id], onDelete: Cascade)
+
+  @@unique([examId, centreId])
+  @@index([examId, status])
+}
+
+model ReleasePolicy {
+  id                       String            @id @default(cuid())
+  examId                   String            @unique
+  protocolVersion          String            @default("gp-release-v1")
+  requiredApprovals        Int               @default(3)
+  totalTrustees            Int               @default(5)
+  releaseTime              DateTime
+  trustedTimeAuthorityId   String
+  timeSecretEnvelope       Json
+  trusteeSharesJson        Json
+  createdAt                DateTime          @default(now())
+
+  exam                     Exam              @relation(fields: [examId], references: [id], onDelete: Cascade)
+  approvals                ReleaseApproval[]
+}
+
+model ReleaseApproval {
+  id                    String        @id @default(cuid())
+  examId                String
+  policyId              String
+  trusteeId             String
+  shareIndex            Int
+  commitmentHash        String
+  signature             String
+  signingKeyFingerprint String
+  approvedAt            DateTime      @default(now())
+  revokedAt             DateTime?
+
+  exam                  Exam          @relation(fields: [examId], references: [id], onDelete: Cascade)
+  policy                ReleasePolicy @relation(fields: [policyId], references: [id], onDelete: Cascade)
+  trustee               User          @relation(fields: [trusteeId], references: [id], onDelete: Cascade)
+
+  @@unique([examId, trusteeId, commitmentHash])
+  @@index([examId, commitmentHash])
+}
+
+model TrustedTimeAuthorization {
+  id                   String   @id @default(cuid())
+  examId               String   @unique
+  authorityId          String
+  releaseTime          DateTime
+  authorizedAt         DateTime
+  issuedAt             DateTime @default(now())
+  expiresAt            DateTime
+  nonce                String
+  signature            String
+  publicKeyFingerprint String
+  status               String   @default("AUTHORIZED")
+
+  exam                 Exam     @relation(fields: [examId], references: [id], onDelete: Cascade)
+}
+
+model ReleaseEnvelope {
+  id               String                @id @default(cuid())
+  examId           String
+  centreId         String
+  packageId        String
+  channel          ReleaseChannel
+  payloadHash      String
+  payloadSizeBytes Int
+  issuedAt         DateTime              @default(now())
+
+  exam             Exam                  @relation(fields: [examId], references: [id], onDelete: Cascade)
+  centre           Centre                @relation(fields: [centreId], references: [id], onDelete: Cascade)
+  package          EncryptedPaperPackage @relation(fields: [packageId], references: [id], onDelete: Cascade)
+
+  @@unique([examId, centreId])
+}
+
+model ReleaseEvent {
+  id         String          @id @default(cuid())
+  examId     String
+  centreId   String?
+  actorId    String?
+  eventType  String
+  outcome    String
+  reasonCode String?
+  channel    ReleaseChannel?
+  metadata   Json?
+  createdAt  DateTime        @default(now())
+
+  exam       Exam            @relation(fields: [examId], references: [id], onDelete: Cascade)
+
+  @@index([examId, createdAt])
+}
+
+model CentreReleaseReceipt {
+  id              String                @id @default(cuid())
+  examId          String
+  centreId        String
+  packageId       String
+  channel         ReleaseChannel
+  decryptedAt     DateTime?
+  verifiedOffline Boolean               @default(false)
+  printedCopies   Int?
+  acknowledgedAt  DateTime              @default(now())
+
+  exam            Exam                  @relation(fields: [examId], references: [id], onDelete: Cascade)
+  centre          Centre                @relation(fields: [centreId], references: [id], onDelete: Cascade)
+  package         EncryptedPaperPackage @relation(fields: [packageId], references: [id], onDelete: Cascade)
+
+  @@unique([examId, centreId])
+}
+
+model SecurityIncident {
+  id           String           @id @default(cuid())
+  incidentType String
+  severity     IncidentSeverity
+  status       IncidentStatus   @default(OPEN)
+  examId       String?
+  centreId     String?
+  actorId      String?
+  auditLogId   String?
+  description  String
+  evidenceRefs Json?
+  detectedAt   DateTime         @default(now())
+  reviewedBy   String?
+  resolution   String?
+  resolvedAt   DateTime?
+
+  @@index([status, severity])
+  @@index([examId])
+  @@index([centreId])
+}
+
+model LeakCase {
+  id                    String                  @id @default(cuid())
+  examId                String
+  submittedBy           String
+  evidenceHash          String
+  status                LeakCaseStatus          @default(OPEN)
+  createdAt             DateTime                @default(now())
+  updatedAt             DateTime                @default(now()) @updatedAt
+
+  evidences             LeakEvidence[]
+  matches               LeakMatch[]
+  attributionHypotheses AttributionHypothesis[]
+  reports               InvestigationReport[]
+
+  @@index([examId])
+}
+
+model LeakEvidence {
+  id             String   @id @default(cuid())
+  caseId         String
+  itemIndex      Int
+  rawText        String
+  normalizedText String
+  fingerprint    String
+
+  leakCase       LeakCase @relation(fields: [caseId], references: [id], onDelete: Cascade)
+
+  @@unique([caseId, itemIndex])
+}
+
+model LeakMatch {
+  id            String   @id @default(cuid())
+  caseId        String
+  evidenceIndex Int
+  questionId    String?
+  matchType     String
+  similarity    Float
+  isAmbiguous   Boolean  @default(false)
+  metadata      Json?
+
+  leakCase      LeakCase @relation(fields: [caseId], references: [id], onDelete: Cascade)
+
+  @@index([caseId])
+}
+
+model AttributionHypothesis {
+  id             String   @id @default(cuid())
+  caseId         String
+  candidateType  String
+  candidateIds   String[]
+  coverageCount  Int
+  heuristicScore Float
+  limitations    String
+  rank           Int
+
+  leakCase       LeakCase @relation(fields: [caseId], references: [id], onDelete: Cascade)
+
+  @@index([caseId])
+}
+
+model InvestigationReport {
+  id               String   @id @default(cuid())
+  caseId           String
+  matchedCount     Int
+  unmatchedCount   Int
+  decoyCount       Int
+  algorithmVersion String
+  summaryJson      Json
+  createdAt        DateTime @default(now())
+
+  leakCase         LeakCase @relation(fields: [caseId], references: [id], onDelete: Cascade)
+
+  @@index([caseId])
 }
