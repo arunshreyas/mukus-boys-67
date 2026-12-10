@@ -1,12 +1,14 @@
 import crypto from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { recordAuditEvent } from "@/lib/audit/audit-log";
+import { startRequestTelemetry } from "@/lib/audit/request-logger";
 import { requireAnyRole, requirePermission } from "@/lib/auth/auth-service";
 import { prisma } from "@/lib/db/prisma";
 import { apiError, createExamSchema, handleApiError } from "@/lib/validation/api";
 
-export async function GET() {
+export async function GET(req: NextRequest) {
   const requestId = crypto.randomUUID();
+  const telemetry = startRequestTelemetry(req, requestId);
   try {
     const actor = await requireAnyRole([
       "ADMIN",
@@ -21,9 +23,15 @@ export async function GET() {
         id: true,
         name: true,
         description: true,
+        deliveryMode: true,
+        registrationOpenAt: true,
+        registrationCloseAt: true,
+        generationStartAt: true,
+        distributionDeadline: true,
         startTime: true,
         endTime: true,
         releaseTime: true,
+        durationMinutes: true,
         status: true,
         questionCount: true,
         questionsPerTopic: true,
@@ -32,6 +40,15 @@ export async function GET() {
         requiredTrusteeApprovals: true,
         frozenAt: true,
         createdAt: true,
+        _count: {
+          select: {
+            papers: true,
+            examCentres: true,
+            encryptedPackages: true,
+            paperDistributions: true,
+            releaseApprovals: true,
+          },
+        },
       },
     });
 
@@ -43,9 +60,20 @@ export async function GET() {
       resourceType: "Exam",
       outcome: "ALLOWED",
     });
+    await telemetry.log({
+      statusCode: 200,
+      actorId: actor.id,
+      actorRole: actor.role,
+      outcome: "ALLOWED",
+    });
 
     return NextResponse.json({ items: exams });
   } catch (err) {
+    await telemetry.log({
+      statusCode: err && typeof err === "object" && "status" in err ? Number(err.status) : 500,
+      outcome: "DENIED",
+      reasonCode: err instanceof Error ? err.message : "ERROR",
+    });
     return handleApiError(err, requestId);
   }
 }

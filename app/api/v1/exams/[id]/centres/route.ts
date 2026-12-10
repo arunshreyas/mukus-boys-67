@@ -45,3 +45,45 @@ export async function GET(
     return handleApiError(err, requestId);
   }
 }
+
+export async function POST(
+  _req: NextRequest,
+  context: { params: Promise<{ id: string }> }
+) {
+  const requestId = crypto.randomUUID();
+  try {
+    const actor = await requirePermission("exams:configure");
+    const { id: examId } = await context.params;
+    const exam = await prisma.exam.findUnique({
+      where: { id: examId },
+      select: { id: true, status: true },
+    });
+    if (!exam) {
+      return NextResponse.json(
+        { error: { code: "NOT_FOUND", message: "Exam not found", requestId } },
+        { status: 404 }
+      );
+    }
+    const centres = await prisma.centre.findMany({
+      where: { status: "ACTIVE" },
+      select: { id: true },
+    });
+    const res = await prisma.examCentre.createMany({
+      data: centres.map((c) => ({
+        examId,
+        centreId: c.id,
+        assignmentStatus: "ASSIGNED",
+      })),
+      skipDuplicates: true,
+    });
+    return NextResponse.json({
+      examId,
+      assignedAdded: res.count,
+      totalActiveCentres: centres.length,
+      actorId: actor.id,
+      requestId,
+    });
+  } catch (err) {
+    return handleApiError(err, requestId);
+  }
+}

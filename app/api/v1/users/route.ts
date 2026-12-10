@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { recordAuditEvent } from "@/lib/audit/audit-log";
+import { startRequestTelemetry } from "@/lib/audit/request-logger";
 import { requirePermission } from "@/lib/auth/auth-service";
 import { prisma } from "@/lib/db/prisma";
 import {
@@ -12,12 +13,20 @@ import {
 
 export async function GET(req: NextRequest) {
   const requestId = crypto.randomUUID();
+  const telemetry = startRequestTelemetry(req, requestId);
   try {
     const actor = await requirePermission("users:read");
     const parsed = userListQuerySchema.safeParse(
       Object.fromEntries(req.nextUrl.searchParams.entries())
     );
     if (!parsed.success) {
+      await telemetry.log({
+        statusCode: 422,
+        actorId: actor.id,
+        actorRole: actor.role,
+        outcome: "DENIED",
+        reasonCode: "INVALID_QUERY",
+      });
       return apiError(422, "INVALID_QUERY", parsed.error.issues[0]?.message ?? "Invalid query", requestId);
     }
 
@@ -62,6 +71,12 @@ export async function GET(req: NextRequest) {
       resourceType: "User",
       outcome: "ALLOWED",
     });
+    await telemetry.log({
+      statusCode: 200,
+      actorId: actor.id,
+      actorRole: actor.role,
+      outcome: "ALLOWED",
+    });
 
     return NextResponse.json({ page, pageSize, total, items });
   } catch (err) {
@@ -69,6 +84,11 @@ export async function GET(req: NextRequest) {
       requestId,
       action: "LIST_USERS",
       resourceType: "User",
+      outcome: "DENIED",
+      reasonCode: err instanceof Error ? err.message : "FORBIDDEN",
+    });
+    await telemetry.log({
+      statusCode: err && typeof err === "object" && "status" in err ? Number(err.status) : 500,
       outcome: "DENIED",
       reasonCode: err instanceof Error ? err.message : "FORBIDDEN",
     });

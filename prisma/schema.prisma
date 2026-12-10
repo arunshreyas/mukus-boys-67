@@ -719,6 +719,27 @@ model ResultPublication {
   @@index([examId, version])
 }
 
+model ApiRequestLog {
+  id         String   @id @default(cuid())
+  requestId  String
+  timestamp  DateTime @default(now())
+  method     String
+  endpoint   String
+  statusCode Int
+  durationMs Int
+  actorId    String?
+  actorRole  String?
+  outcome    String
+  reasonCode String?
+  examId     String?
+  centreId   String?
+
+  @@index([timestamp])
+  @@index([method, statusCode])
+  @@index([outcome])
+  @@index([actorId])
+}
+
 model GenerationJob {
   id              String              @id @default(cuid())
   examId          String
