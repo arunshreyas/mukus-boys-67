@@ -53,16 +53,18 @@ export default function AdminExamsPage() {
   const [feedback, setFeedback] = useState<{ tone: "success" | "error"; message: string } | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const defaultRelease = new Date(Date.now() + 4 * 3600_000).toISOString().slice(0, 16);
-  const defaultStart = new Date(Date.now() + 4.5 * 3600_000).toISOString().slice(0, 16);
-  const defaultEnd = new Date(Date.now() + 7.5 * 3600_000).toISOString().slice(0, 16);
-
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [deliveryMode, setDeliveryMode] = useState<"PHYSICAL" | "DIGITAL">("PHYSICAL");
-  const [releaseLocal, setReleaseLocal] = useState(defaultRelease);
-  const [startLocal, setStartLocal] = useState(defaultStart);
-  const [endLocal, setEndLocal] = useState(defaultEnd);
+  const [releaseLocal, setReleaseLocal] = useState(() =>
+    new Date(Date.now() + 4 * 3600_000).toISOString().slice(0, 16)
+  );
+  const [startLocal, setStartLocal] = useState(() =>
+    new Date(Date.now() + 4.5 * 3600_000).toISOString().slice(0, 16)
+  );
+  const [endLocal, setEndLocal] = useState(() =>
+    new Date(Date.now() + 7.5 * 3600_000).toISOString().slice(0, 16)
+  );
   const [durationMinutes, setDurationMinutes] = useState("180");
 
   const loadExams = useCallback(async () => {

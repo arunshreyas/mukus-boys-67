@@ -29,9 +29,11 @@ interface AuditRow {
 }
 
 interface ChainIntegrity {
-  totalChecked: number;
+  totalEntries: number;
+  verifiedEntries: number;
   hashMismatches: number;
   brokenLinks: number;
+  passed: boolean;
 }
 
 export default function AdminAuditLogsPage() {
@@ -87,7 +89,7 @@ export default function AdminAuditLogsPage() {
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <MetricTile label="Audit Entries" value={total} />
-        <MetricTile label="Verified Entries" value={chain?.totalChecked ?? 0} />
+        <MetricTile label="Verified Entries" value={chain?.verifiedEntries ?? 0} />
         <MetricTile label="Hash Mismatches" value={chain?.hashMismatches ?? 0} />
         <MetricTile label="Broken Links" value={chain?.brokenLinks ?? 0} />
       </div>
