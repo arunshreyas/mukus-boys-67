@@ -1,0 +1,18 @@
+# GHOST PAPER — Progress Log
+
+## Completed: Question Dataset Ingestion & Rendering Engine
+
+- **Phase 1 — Repository Analysis:** Inspected `https://github.com/crystalcoderz/NEETPYQ` (`questions.json`, `README.md`). Documented actual line-oriented text dump format (1,617 records, 1,409 unique, 208 duplicate IDs, 100 unique external-image questions, 76 unique MathML questions, 19 Biology chapters, MIT licence for repo text with third-party `cdn-question-pool.getmarks.app` images). See [dataset-analysis-report.md](docs/dataset-analysis-report.md).
+- **Phase 2 — Content Normalisation:** Built `services/ingestion/normalizer.ts` supporting ordered `TEXT`, `HTML`, `MATHML`, and `IMAGE` blocks with `sanitize-html` allowlist sanitisation, `he` HTML entity decoding, and MathML structural preservation.
+- **Phase 3 — Database Integration:** Extended `prisma/schema.prisma` (`User`, `Topic`, `ImportBatch`, `Question`, `QuestionAsset`, `QuestionAssetLink`, `AuditLog`) and applied migration `0001_init_question_bank`. Question content and answer keys are stored as separate AES-256-GCM encrypted JSONB envelopes (`services/crypto/question-cipher.ts`).
+- **Phase 4 — Topic Classification:** Mapped 19 Biology chapters into 10 coherent topics (`BIO-01`..`BIO-10`). Reported exact per-topic shortage vs. 3,000 target without duplicating questions. See [topic-mapping.md](docs/topic-mapping.md).
+- **Phase 5 — Synthetic Setter Assignment:** Created 40 synthetic setter identities (`SYNTH-SETTER-01`..`40`) with topic-stratified round-robin assignment and explicit strict-3,000 diagnostics.
+- **Phase 6 — Difficulty Assignment:** Added reproducible seeded synthetic IRT `b` parameter assignment (`SYNTHETIC_DEMO_IRT_V1`) supporting `P(correct) = 1/(1+exp(-(theta-b)))` at `theta in {-1, 0, +1}`.
+- **Phase 7 — Image Handling:** Built SSRF-safe `services/ingestion/image-fetcher.ts` (HTTPS-only, host allowlist, private IP blocking, redirect blocking, magic-byte & size checks). Excluded unverified external-image questions by default.
+- **Phase 8 — Deduplication & Validation:** Built canonical SHA-256 content fingerprinting (preserving numbers, math symbols, and negation) and strict MCQ validation (`1,308` valid offline-ready questions imported, `194` duplicate IDs skipped, `114` external-image questions excluded, `1` malformed option D rejected).
+- **Phase 9 — Reusable React Components:** Built `QuestionRenderer`, `ContentRenderer`, `MathRenderer`, `ImageRenderer`, `OptionRenderer`, `QuestionCard`, `QuestionPreview`, `PrintableQuestion`, `QuestionBankTable`.
+- **Phase 10 — Import Tooling:** Built `scripts/import-questions.ts` and npm scripts (`dataset:dry-run`, `dataset:validate`, `dataset:import`).
+- **Phase 11 — Question Bank Dashboard:** Built `/admin/question-bank` and `/api/v1/questions*` endpoints with RBAC, filtering, pagination, and audit-logged preview.
+- **Phase 12 — Automated Tests:** Added unit and security tests in `tests/unit/`.
+- **Multi-Source Adapter Architecture:** Added unified `SourceAdapter` registry (`services/ingestion/adapters/`) supporting `NEETPYQ`, `jee-main-pyq`, and standard JSON feeds, plus `examYear` column (`0002_add_exam_year`). Rejected `jee_mains_pyqs_data_base` due to reverse-engineered subscription-site content and unsafe `.pkl` pickle format.
+- **3,000-Question Bank Completion (Option B):** Preserved all 1,308 valid `NEETPYQ` questions and generated 1,692 unique `SYNTHETIC_DEMO_ONLY` Biology MCQs across the exact per-topic deficits (`BIO-01`–`BIO-10`) and 40 synthetic setters (`75` each). Validated full 3,000-question DB constraints and 500-paper feasibility (`services/paper-generation/feasibility.ts`). See [synthetic-provenance.md](docs/synthetic-provenance.md).

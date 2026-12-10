@@ -1,8 +1,3 @@
-// This is your Prisma schema file,
-// learn more about it in the docs: https://pris.ly/d/prisma-schema
-
-// Get a free hosted Postgres database in seconds: `npx create-db`
-
 generator client {
   provider = "prisma-client"
   output   = "../app/generated/prisma"
@@ -10,4 +5,196 @@ generator client {
 
 datasource db {
   provider = "postgresql"
+}
+
+enum UserRole {
+  ADMIN
+  SETTER
+  TRUSTEE
+  CENTRE_OPERATOR
+  INVESTIGATOR
+  STUDENT
+}
+
+enum AccountStatus {
+  PENDING
+  ACTIVE
+  SUSPENDED
+  DISABLED
+}
+
+enum ValidationStatus {
+  VALID
+  REJECTED
+  DUPLICATE
+  UNSUPPORTED
+  FROZEN
+}
+
+enum ImportBatchStatus {
+  RUNNING
+  COMPLETED
+  DRY_RUN
+  FAILED
+}
+
+model Centre {
+  id                 String    @id @default(cuid())
+  code               String    @unique
+  name               String
+  registeredLocation String
+  publicKey          String
+  keyVersion         Int       @default(1)
+  lastHeartbeatAt    DateTime?
+  status             String    @default("ACTIVE")
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @default(now()) @updatedAt
+
+  users              User[]
+
+  @@index([status])
+}
+
+model User {
+  id             String        @id @default(cuid())
+  clerkId        String?       @unique
+  email          String?       @unique
+  name           String
+  role           UserRole
+  status         AccountStatus @default(PENDING)
+  centreId       String?
+  isSynthetic    Boolean       @default(false)
+  identityLinked Boolean       @default(false)
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @default(now()) @updatedAt
+
+  centre         Centre?       @relation(fields: [centreId], references: [id], onDelete: SetNull)
+  questions      Question[]
+
+  @@index([role])
+  @@index([centreId])
+  @@index([status])
+}
+
+model ProcessedWebhookEvent {
+  id          String   @id @default(cuid())
+  svixId      String   @unique
+  eventType   String
+  processedAt DateTime @default(now())
+}
+
+model Topic {
+  id          String     @id @default(cuid())
+  code        String     @unique
+  name        String     @unique
+  description String?
+  targetCount Int        @default(300)
+  createdAt   DateTime   @default(now())
+
+  questions   Question[]
+}
+
+model ImportBatch {
+  id               String            @id @default(cuid())
+  sourceRepo       String
+  sourceRef        String
+  seed             String
+  mode             String
+  totalScanned     Int               @default(0)
+  acceptedCount    Int               @default(0)
+  rejectedCount    Int               @default(0)
+  duplicateCount   Int               @default(0)
+  unsupportedCount Int               @default(0)
+  shortageReport   Json?
+  rejectionSummary Json?
+  status           ImportBatchStatus @default(RUNNING)
+  createdAt        DateTime          @default(now())
+  completedAt      DateTime?
+
+  questions        Question[]
+
+  @@index([createdAt])
+}
+
+model Question {
+  id                   String           @id @default(cuid())
+  sourceId             String?
+  sourceRepo           String
+  encryptedContent     Json
+  encryptedAnswerKey   Json
+  subject              String
+  originalChapter      String
+  originalExam         String
+  examYear             Int?
+  topicId              String
+  setterId             String
+  difficulty           Float
+  difficultyProvenance String
+  setterProvenance     String
+  contentFingerprint   String           @unique
+  contentFormats       String[]
+  hasImages            Boolean          @default(false)
+  hasMathML            Boolean          @default(false)
+  hasHtml              Boolean          @default(false)
+  importBatchId        String
+  version              Int              @default(1)
+  validationStatus     ValidationStatus @default(VALID)
+  createdAt            DateTime         @default(now())
+  updatedAt            DateTime         @updatedAt
+
+  topic                Topic            @relation(fields: [topicId], references: [id])
+  setter               User             @relation(fields: [setterId], references: [id])
+  importBatch          ImportBatch      @relation(fields: [importBatchId], references: [id])
+  assets               QuestionAssetLink[]
+
+  @@unique([sourceRepo, sourceId])
+  @@index([topicId])
+  @@index([setterId])
+  @@index([importBatchId])
+  @@index([subject, originalChapter])
+  @@index([validationStatus])
+}
+
+model QuestionAsset {
+  id            String              @id @default(cuid())
+  sha256        String              @unique
+  mimeType      String
+  byteSize      Int
+  storagePath   String
+  sourceUrlHash String
+  sourceHost    String
+  licenceStatus String
+  createdAt     DateTime            @default(now())
+
+  questions     QuestionAssetLink[]
+}
+
+model QuestionAssetLink {
+  questionId String
+  assetId    String
+
+  question   Question      @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  asset      QuestionAsset @relation(fields: [assetId], references: [id], onDelete: Cascade)
+
+  @@id([questionId, assetId])
+}
+
+model AuditLog {
+  id           String   @id @default(cuid())
+  requestId    String
+  actorId      String?
+  actorRole    String?
+  action       String
+  resourceType String
+  resourceId   String?
+  outcome      String
+  reasonCode   String?
+  metadata     Json?
+  previousHash String
+  entryHash    String
+  timestamp    DateTime @default(now())
+
+  @@index([timestamp])
+  @@index([actorId])
+  @@index([action])
 }
