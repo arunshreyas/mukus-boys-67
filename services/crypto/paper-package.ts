@@ -168,6 +168,10 @@ function resolveTrusteeWrapKey(): Buffer {
     .digest();
 }
 
+export function getPackageSigningPublicKeyPem(): string {
+  return resolvePackageSigningKeys().publicKeyPem;
+}
+
 export interface EncryptedTrusteeShareRecord {
   trusteeId: string;
   shareIndex: number;

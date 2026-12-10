@@ -6,16 +6,16 @@ Secured is governed by **five independent trustees**. Individual trustees can ma
 
 - **TRUSTEE** (`5` fixed voting accounts): Consolidated operational examination governance (`/trustee/*`) **and** individual 1-of-5 cryptographic release approvals (`/trustee/approvals`). Cannot create/suspend voting trustees or bypass 3-of-5 quorum or `TTA`.
 - **SETTER** (`40` provisioned accounts): Unfrozen question authoring and topic coverage (`/setter/*`).
-- **CENTRE_OPERATOR** (`500` centres `CTR-001`–`CTR-500`): Heartbeats, encrypted package receipt, `<= 200`-byte offline `GP1:` unlock, and physical attendance/CSV results (`/centre/*`).
+- **CENTRE_OPERATOR** (`500` centres `CTR-001`–`CTR-500`): Heartbeats, encrypted package receipt, `<= 200`-byte offline `GP1:` unlock, registered workstations, candidate attendance and post-exam synchronisation (`/centre/*`).
 - **INVESTIGATOR**: Security incident investigation, correlated log inspection, and heuristic leak attribution (`/investigator/*`).
-- **STUDENT**: Public Clerk registration (`Student ID / Roll Number`), exam enrolment, admit cards, fail-closed digital attempts, and published results (`/student/*`).
+- **STUDENT**: Historical records. Current candidates use the supervised LAN terminal and secure published-result lookup.
 - *(Legacy `UserRole.ADMIN` holds zero active permissions and is retained solely as a disabled historical database enum value for tamper-evident `AuditLog` compatibility.)*
 
 ## Core Security Guarantees
 - **Pre-release confidentiality:** AES-256-GCM encrypted question envelopes + answer keys stripped from centre packages; paper key $K_{\text{paper},c}$ derives via `HKDF(K_trustee || K_time)` + Centre X25519 ECDH.
 - **Fairness & Constraints:** 500 unique 90-question papers (`9` per topic across `10` topics, `<= 6` per setter) generated from `3,000` active questions, swap-optimised to spread `<= 0.5` marks at $\theta \in \{-1, 0, +1\}$.
 - **Assignment Integrity:** Canonical SHA-256 manifest + Ed25519 signature created upon freeze.
-- **Offline Delivery:** `119`-byte binary / `163`-byte `GP1:` release payload verified locally in browser Web Crypto + IndexedDB + Service Worker.
+- **Offline Delivery:** `119`-byte binary / `163`-byte `GP1:` release payload verified locally by the centre LAN server.
 - **Accountability:** Distinct non-secret `ApiRequestLog` (`/trustee/request-logs`) and advisory-locked SHA-256 hash-chained `AuditLog` (`/trustee/audit-logs`).
 
 ## Quick Start
@@ -28,21 +28,15 @@ Secured is governed by **five independent trustees**. Individual trustees can ma
    ```bash
    npx prisma migrate deploy
    ```
-3. Provision baseline infrastructure (`5` Trustees, `40` Setters, `500` Centres, `1` Investigator, `1,000` Demo Students):
-   ```bash
-   npm run users:provision
-   npm run centres:simulate
-   npm run centres:credentials
-   npm run students:seed-demo
-   ```
-4. Link one of the 5 Trustee identities via infrastructure bootstrap (if setting up fresh Clerk IDs):
-   ```bash
-   npm run trustee:bootstrap -- --email <trustee-email> --clerk-id <user_...>
-   ```
-5. Start locally:
+3. Provision the existing bank, staff, centre credentials and workstations using the [demonstration runbook](docs/DEMO_SCRIPT.md).
+4. Start the central application and the supervised preparation worker in separate shells:
+
    ```bash
    npm run dev
+   npm run scheduler:run -- --watch
    ```
+
+5. Schedule the sitting in **Trustee → Examinations**. The worker prepares the 500 papers at the scheduled time. Centre runtimes independently stage their encrypted packages, retrieve authorised release material and reconcile submissions. The runbook contains the commands for two isolated local instances and the offline token relay.
 
 ## Verification Commands
 - **Unit & Security Regression Tests:** `npm test`

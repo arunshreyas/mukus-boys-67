@@ -1,89 +1,76 @@
-# GHOST PAPER (`secured`) — Judge Demonstration Runbook
+# National examination demonstration
 
-## 1. Automated Repeatable Full-Scale Run (< 3 minutes)
-Run the isolated in-memory PostgreSQL integration test:
+Use an isolated development database with the validated 3,000-question bank, its 40 setters and five existing trustees. Configure the same Clerk instance and database for the web server and scheduler. Use real, separate Clerk accounts for the three voting devices. Keep private runtime configuration on the supervised centre hosts.
 
-```bash
-npm run centre-exam:isolated
-```
-
-**Expected output:**
-- Provisions `500` centres, `25,000` workstation credentials (`50` per centre), `40` setters, `5` trustees, `1` investigator, and `500` centre operators.
-- Simulates `400` connected and `100` disconnected centres (`seed: ghost-paper-connectivity-2026`).
-- Generates and independently validates `500` distinct 90-question papers (`<= 0.5` IRT spread at `theta in {-1, 0, +1}`), freezes Ed25519 commitments, encrypts & distributes packages, tests early release denial, collects 3-of-5 trustee approvals, issues `163`-byte `GP1:` compact offline tokens, runs local LAN candidate sessions, syncs `SyncBundle`, grades centrally, and publishes `4` candidate results.
-
----
-
-## 2. Live Interactive Demonstration Setup (~5 minutes)
-
-### Required Environment Variables (`.env`)
-- `DATABASE_URL` / `DIRECT_URL` (PostgreSQL / Supabase)
-- `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` / `CLERK_SECRET_KEY` (Clerk institutional staff sign-in)
-- `QUESTION_ENCRYPTION_KEY` (64-char hex AES-256-GCM key)
-- `TTA_SIGNING_PRIVATE_KEY` / `TTA_SECRET` (Trusted-Time Authority keys)
-- For local LAN centre server (`npm run centre:local-server`):
-  - `CENTRE_RUNTIME_OPERATOR_TOKEN` (>= 32 chars)
-  - `CENTRE_RUNTIME_PRIVATE_KEY_FILE` (centre X25519 private key PEM)
-  - `CENTRE_RUNTIME_PACKAGE_PUBLIC_KEY_FILE` (pinned Ed25519 package-signing public key PEM)
-
-### Required Demonstration Accounts (Clerk Staff)
-- **Trustees (5):** Kalpana Singh, Mukesh Singh, Saurabh Singh, Avinash Soni, Raj Mohan Mishra (`/trustee`)
-- **Centre Operator:** any `CTR-001`..`CTR-500` operator (`/centre`)
-- **Investigator:** `/investigator`
-- *(Candidates do NOT use Clerk accounts.)*
-
-### Start Central App, Demo Setup & Local Centre Servers
-
-Run the one-command dev-only setup to provision centres, workstations, `400`/`100` simulation, schedule a short demo exam, generate/freeze/encrypt/distribute `500` papers, import `2` candidates per demo centre, and export both scoped bundles into `data/demo/`:
+## Prepare once
 
 ```bash
+npm ci
+npx prisma migrate deploy
+npx prisma generate
+npm run bank:validate
+npm run users:provision
+npm run centres:credentials
+npm run workstations:provision
 npm run demo:setup
 ```
 
-Then launch the three processes in separate terminals:
+The last command prepares credentials for existing CTR-001 and CTR-002, their first workstations and a trusted package-signing public key in `data/centre-runtime/demo/`. It uses seeded development keys and creates no examination. Running it again rotates both runtime API tokens. Use the generated files from the same invocation.
+
+Link the existing trustee rows once using the Clerk Dashboard user IDs for the designated staff accounts. In each command replace the shell variable with the corresponding real Clerk user ID.
 
 ```bash
-# Terminal 1 — Central Next.js Application
-npm run dev
-
-# Terminal 2 — Representative Online Centre Runtime (port 4100)
-CENTRE_RUNTIME_OPERATOR_TOKEN="demo-operator-token-at-least-32-chars" \
-CENTRE_RUNTIME_PRIVATE_KEY_FILE="data/demo/online-centre-private.pem" \
-CENTRE_RUNTIME_PACKAGE_PUBLIC_KEY_FILE="data/demo/package-signing-public.pem" \
-npm run centre:local-server -- --bundle data/demo/online-centre-bundle.json --port 4100
-
-# Terminal 3 — Representative Offline Centre Runtime (port 4101)
-CENTRE_RUNTIME_OPERATOR_TOKEN="demo-operator-token-at-least-32-chars" \
-CENTRE_RUNTIME_PRIVATE_KEY_FILE="data/demo/offline-centre-private.pem" \
-CENTRE_RUNTIME_PACKAGE_PUBLIC_KEY_FILE="data/demo/package-signing-public.pem" \
-npm run centre:local-server -- --bundle data/demo/offline-centre-bundle.json --port 4101
+npm run trustee:bootstrap -- --email trustee.01@ghostpaper.local --clerk-id "$TRUSTEE_01_CLERK_ID"
+npm run trustee:bootstrap -- --email trustee.02@ghostpaper.local --clerk-id "$TRUSTEE_02_CLERK_ID"
+npm run trustee:bootstrap -- --email trustee.03@ghostpaper.local --clerk-id "$TRUSTEE_03_CLERK_ID"
 ```
 
-*(For connected centres retrieving packages automatically without pre-exporting, pass `--central-url http://127.0.0.1:3000 --exam-id <examId> --centre-token <token>`.)*
+Link the two centre operator accounts under Trustee → User Provisioning if they need the central recovery console. A linked CTR-002 operator must have access to a separate connected device for manual GP1 relay. Put the exam and both LAN servers on HTTPS addresses trusted by the devices. For the LAN runtime set `CENTRE_RUNTIME_TLS_CERT_FILE` and `CENTRE_RUNTIME_TLS_KEY_FILE` on each centre host. If copying generated configuration between hosts, update the two PEM paths in each centre's environment file.
 
-#### Single-Machine Simulated Testing vs. Real Disconnected LAN
-- **Single-machine simulation:** Run all three processes on `127.0.0.1` (`3000`, `4100`, `4101`) using the seeded `400`/`100` connectivity state. Simulated `OFFLINE` status does not prove real network isolation.
-- **Real multi-device disconnected LAN:** Run `npm run centre:local-server -- --host 0.0.0.0 --port 4101` on a dedicated centre LAN host with `CENTRE_RUNTIME_TLS_CERT_FILE` / `CENTRE_RUNTIME_TLS_KEY_FILE`, disconnect its upstream WAN/internet cable while keeping the local Wi-Fi/Ethernet switch active, and connect candidate PCs to `https://<lan-host>:4101/terminal`.
+## Start central services
 
----
+From the repository root, in separate shells:
 
-## 3. Step-by-Step Judge Walkthrough
+```bash
+node --env-file=data/centre-runtime/demo/central.env node_modules/next/dist/bin/next dev --hostname 0.0.0.0
+npm run scheduler:run -- --watch
+```
 
-1. **Schedule National Exam (`/trustee/exams`):** Sign in as a Trustee, schedule 1 national digital exam (`500` centres, `25,000` seats) with separate `releaseTime` (`T`), `startTime`, and `endTime`.
-2. **Import Candidate Roster (`/trustee/exams/[id]`):** Paste CSV (`rollNumber,fullName,centreCode,seatNumber`). Test a duplicate roll number and `seatNumber = 51` to confirm validation rejection. Record the issued `resultLookupCode` values.
-3. **Generate, Validate & Freeze (`/trustee/exams/[id]`):** Generate `500` unique papers, confirm IRT spread `<= 0.5` at `theta in {-1, 0, +1}`, freeze the SHA-256 + Ed25519 commitment, then click **Encrypt 500 packages** and **Distribute to 500 centres**.
-4. **Stage Bundle (`/centre`):** Sign in as a Centre Operator, acknowledge SHA-256 checksum, and click **Export pre-distribution bundle**. Start `npm run centre:local-server` with that bundle.
-5. **Simulate External Disconnect & Test Release Gate:** Disconnect external internet (or use an `OFFLINE` simulated centre) while keeping `localhost:4100` / LAN active. Attempt release before `T` -> verify `403` denial. Collect **3 of 5** Trustee approvals (`/trustee/approvals`), then at `>= T` request release:
-   - Connected centre: `ONLINE_API`
-   - Disconnected centre: `OFFLINE_SMS_COMPACT` (`163` wire bytes `GP1:` token, `<= 200` bytes).
-6. **LAN Operator Unlock & Attendance (`http://127.0.0.1:4100/operator`):** Authenticate with `CENTRE_RUNTIME_OPERATOR_TOKEN`, paste the `GP1:` token to unlock the paper, confirm candidate attendance, and optionally demonstrate seat reassignment (`1..50`).
-7. **Workstation Check-In & Exam (`http://127.0.0.1:4100/terminal`):** Authenticate the workstation with its per-device secret, check in with Roll Number + Full Name, verify early-start blocking before `startTime`, answer questions, **refresh the browser** to prove local `fsync` persistence, and submit.
-8. **Reconnect Sync & Grading:** In `/operator`, click **Export sync batch**. Restore internet, upload the JSON in `/centre` (**Upload and reconcile submissions**). Re-upload the same file to show idempotent duplicate handling.
-9. **Publish & Lookup Results + Leak Attribution:** Trustee publishes results (`/trustee/results`). Candidate retrieves topic-wise scores at `/terminal/results` using `Exam ID + Roll Number + Lookup Code`. Finally, open `/investigator/leaks` to submit synthetic leaked questions and inspect attribution hypotheses + uncertainty.
+Use a supervised worker process on the central host for the duration of the demo. The database stores the queue and its outcomes.
 
----
+## Schedule and stage
 
-## 4. Troubleshooting & Simulated vs. Production Boundaries
-- **Simulated in Prototype:** 400/100 connectivity split (`centres:simulate`), local dev `TTA` module, and simulated alternate channel (`GP1:` copy/paste) instead of live SMS gateway.
-- **Production Requirements:** Independent TTA host/HSM custody, real SMS/satellite/out-of-band release channel, TLS certs on LAN hosts (`CENTRE_RUNTIME_TLS_CERT_FILE` / `KEY_FILE`), and load testing for 25,000 concurrent sessions.
-- **Build Note:** Use `npx next build --webpack` if Turbopack encounters local filesystem socket errors.
+1. As Trustee 01 on the MacBook, open **Trustee → Examinations** and schedule the sitting. A practical demo is release 8 minutes from now, start 2 minutes after release, and a 15-minute duration. The development schedule queues preparation at release minus 5 minutes and targets distribution readiness at release minus 1 minute.
+2. Open the examination overview and import the sample roster for CTR-001 and CTR-002 before either runtime fetches its bundle. Save the two issued result lookup codes privately. Copy the exam ID from the overview URL.
+3. Start the centre runtimes using their own files. Set `CENTRAL_URL` to the reachable HTTPS web origin (or a loopback HTTP origin for a single-host rehearsal), `EXAM_ID` to the new exam ID, and each `CENTRE_*_LAN_IP` to the host's LAN address. The runtimes poll for the package, verify it and acknowledge it even if they start before distribution.
+
+```bash
+node --env-file=data/centre-runtime/demo/CTR-001.env --import tsx scripts/centre-local-server.ts \
+  --central-url "$CENTRAL_URL" --exam-id "$EXAM_ID" --host "$CENTRE_001_LAN_IP" --port 4100
+
+node --env-file=data/centre-runtime/demo/CTR-002.env --import tsx scripts/centre-local-server.ts \
+  --central-url "$CENTRAL_URL" --exam-id "$EXAM_ID" --host "$CENTRE_002_LAN_IP" --port 4200
+```
+
+The default paths isolate exam and centre state. Open each runtime's `/operator` and `/terminal` from a registered workstation browser. On the iPad use CTR-002's LAN URL. The respective runtime environment file contains the operator credential and first workstation login. Confirm attendance locally.
+
+## Release, sit, and publish
+
+1. Wait for the overview to show 500 encrypted packages and the two real verified downloads. Keep the other 498 centres at their actual status.
+2. Isolate CTR-002's **runtime host** from the central origin while retaining LAN access from the iPad. For a shared laptop use a separate VM or equivalent network isolation for CTR-002, or run it on a separate LAN host. Verify that the host cannot reach the central origin and that the iPad can still reach the LAN terminal. If only connectivity flags change, describe the exercise as simulated.
+3. Open the same overview from the MacBook and the two phones. Authenticate separately and approve the frozen commitment once per trustee. After quorum but before release time, use the connected operator's release recovery action to show that an early request is denied.
+4. At release time CTR-001 unlocks automatically. From a separate connected device signed in as CTR-002's operator, retrieve the GP1 token under **Offline release and package recovery**. Relay it privately to the iPad or centre operator and enter it in CTR-002's LAN operator console. This is a manual demonstration of an alternate channel.
+5. On each workstation, authenticate the registered device, then sign in using the candidate's roll number and full name. Wait for the start window. Answer, refresh, verify the saved response and countdown, then submit.
+6. Restore CTR-002's path to the central origin. At or after the deadline, both runtimes automatically send their final batches. Wait for two confirmed synchronisations and the evaluated results in the trustee overview. Publish, then verify both results through `/terminal/results`.
+
+## Verification and environment limits
+
+```bash
+npm test
+npm run centre-exam:isolated
+npx tsc --noEmit
+npm run lint
+npm run build
+```
+
+The isolated suite uses a synthetic database and simulated centre connectivity. The development trusted-time authority runs with development custody. The production collusion-resistance claim requires separately operated trusted time and independent key custody, and real offline delivery requires an approved alternate transport. Provision managed workstations and validate offline image assets before a deployment. The centre hosts must protect their clocks, credentials and runtime state. Supervising the worker keeps it running across browser closures. Inspect any job left running after an abrupt worker termination before attempting recovery.

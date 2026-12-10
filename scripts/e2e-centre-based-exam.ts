@@ -2,20 +2,18 @@ import { randomBytes } from "node:crypto";
 import "dotenv/config";
 import assert from "node:assert/strict";
 import { prisma } from "@/lib/db/prisma";
-import { executeExamGeneration } from "@/services/paper-generation/orchestrator";
+import { runDueGenerationJobs, scheduleExamGeneration } from "@/services/scheduler/generation-scheduler";
 import { validateExamPaperBatchIndependently } from "@/services/paper-generation/batch-validator";
-import { freezeAndSignExamCommitment } from "@/services/commitments/assignment-commitment";
 import {
   deriveDevCentreKeypair,
   provisionDevCentreCredentials,
 } from "@/services/credentials/centre-credentials";
-import { encryptExamPapers } from "@/services/crypto/paper-package";
 import {
+  acknowledgeCentrePackage,
   getCentrePackageForDownload,
-  prepareExamDistribution,
 } from "@/services/distribution/distribution-service";
 import { submitTrusteeApproval } from "@/services/release/trustee-approval";
-import { authorizeCentreRelease } from "@/services/release/release-orchestrator";
+import { authorizeCentreRelease, recordCentreReleaseReceipt } from "@/services/release/release-orchestrator";
 import { publishExamResults } from "@/services/evaluation/publication";
 import {
   deriveDevWorkstationSecret,
@@ -31,6 +29,7 @@ import {
   createLocalCentreHttpServer,
   LocalCentreRuntimeEngine,
 } from "@/services/centre-runtime/local-lan-server";
+import { createCentreSyncTick } from "@/services/centre-runtime/central-sync";
 import { ingestCentreSyncBundle } from "@/services/centre-runtime/sync-service";
 
 async function main() {
@@ -138,28 +137,32 @@ async function main() {
       rosterRes.issuedCredentials.map((c) => [c.rollNumber, c.resultLookupCode])
     );
 
-    // 4-5. Generate all 500 papers via production orchestrator & independently validate fairness <= 0.5
-    const genRes = await executeExamGeneration({
+    // Run the same durable preparation job as the supervised worker.
+    const scheduledFor = new Date(Date.now() + 2_000);
+    await scheduleExamGeneration({
       examId: exam.id,
+      scheduledFor,
       actorId: trustees[0].id,
       actorRole: "TRUSTEE",
       seed: `e2e-centre-${exam.id}`,
     });
-    assert.equal(genRes.paperCount, 500);
-    assert.equal(genRes.validationPassed, true);
-
+    assert.equal((await runDueGenerationJobs({ examId: exam.id })).processed, 0);
+    await new Promise((resolve) => setTimeout(resolve, Math.max(0, scheduledFor.getTime() - Date.now()) + 50));
+    const preparationStart = performance.now();
+    const preparation = await runDueGenerationJobs({ examId: exam.id });
+    const generationDurationMs = Math.round(performance.now() - preparationStart);
+    assert.equal(preparation.results[0]?.finalExamStatus, "DISTRIBUTED", preparation.results[0]?.error);
+    assert.equal(await prisma.encryptedPaperPackage.count({ where: { examId: exam.id } }), 500);
+    assert.equal(await prisma.paper.count({ where: { examId: exam.id } }), 500);
     const val = await validateExamPaperBatchIndependently(exam.id);
     assert.equal(val.passed, true);
-
-    // 6-7. Freeze unified commitment, encrypt 500 packages, distribute 500 packages
-    const freezeRes = await freezeAndSignExamCommitment({
-      examId: exam.id,
-      actorId: trustees[0].id,
-      actorRole: "TRUSTEE",
+    const freezeRes = await prisma.assignmentCommitment.findUniqueOrThrow({ where: { examId: exam.id } });
+    const fairness = await prisma.fairnessReport.findMany({
+      where: { examId: exam.id },
+      select: { abilityLevel: true, scoreSpread: true },
+      orderBy: { abilityLevel: "asc" },
     });
-    const encRes = await encryptExamPapers({ examId: exam.id, actorId: trustees[0].id });
-    assert.equal(encRes.packageCount, 500);
-    await prepareExamDistribution({ examId: exam.id, actorId: trustees[0].id });
+    console.log("Scheduled preparation verified:", { generationDurationMs, fairness });
 
     // Connected centre downloads package & disconnected centre exports strictly scoped bundle BEFORE connectivity loss
     await getCentrePackageForDownload({
@@ -212,42 +215,71 @@ async function main() {
       await submitTrusteeApproval({
         examId: exam.id,
         trusteeId: trustees[i].id,
-        commitmentHash: freezeRes.commitment.commitmentHash,
+        commitmentHash: freezeRes.commitmentHash,
       });
     }
     const atRelease = new Date(releaseTime.getTime() + 1000);
-    const [relOnline, relOffline] = await Promise.all([
-      authorizeCentreRelease({
-        examId: exam.id,
-        centreId: onlineCentre.id,
-        actorId: onlineOp.id,
-        channel: "ONLINE_API",
-        nowOverrideForTest: atRelease,
-      }),
-      authorizeCentreRelease({
-        examId: exam.id,
-        centreId: offlineCentre.id,
-        actorId: offlineOp.id,
-        channel: "OFFLINE_SMS_COMPACT",
-        nowOverrideForTest: atRelease,
-      }),
-    ]);
-    assert.equal(relOnline.channel, "ONLINE_API");
+    await assert.rejects(() => authorizeCentreRelease({
+      examId: exam.id,
+      centreId: onlineCentre.id,
+      actorId: onlineOp.id,
+      channel: "ONLINE_API",
+      nowOverrideForTest: new Date(releaseTime.getTime() - 1_000),
+    }));
+    const relOffline = await authorizeCentreRelease({
+      examId: exam.id,
+      centreId: offlineCentre.id,
+      actorId: offlineOp.id,
+      channel: "OFFLINE_SMS_COMPACT",
+      nowOverrideForTest: atRelease,
+    });
     assert.equal(relOffline.channel, "OFFLINE_SMS_COMPACT");
     assert.ok(relOffline.metrics.totalTransmittedBytes <= 200);
 
-    // Both centres use the same LAN runtime. The connected centre can sync immediately.
     const onCand = onlineBundle.candidates[0];
     let connectedClock = atRelease;
     const connectedRuntime = new LocalCentreRuntimeEngine({
       bundle: onlineBundle,
       nowProvider: () => connectedClock,
     });
-    connectedRuntime.unlockWithReleasePayload({
-      compactPayload: relOnline.compactPayload,
+    const onlineScope = { examId: exam.id, centreId: onlineCentre.id, actorId: onlineOp.id };
+    let connectedSync: Awaited<ReturnType<typeof ingestCentreSyncBundle>> | undefined;
+    const syncTick = createCentreSyncTick({
+      engine: connectedRuntime,
       centrePrivateKeyPem: deriveDevCentreKeypair(onlineCentre.code, 1).privateKeyPem,
-      channel: "ONLINE_API",
+      centreId: onlineCentre.id,
+      examId: exam.id,
+      releaseTimeIso: onlineBundle.exam.releaseTimeIso,
+      packageId: onlineBundle.encryptedPackage.id,
+      async request(url, body) {
+        if (url.endsWith("/heartbeat")) return { id: onlineCentre.id };
+        if (url.endsWith("/acknowledge")) {
+          return acknowledgeCentrePackage({ ...onlineScope, ...(body as { verified: boolean; packageId: string }) });
+        }
+        if (url.includes("/release-readiness/")) return { ready: true };
+        if (url.endsWith("/release")) {
+          const release = await authorizeCentreRelease({
+            ...onlineScope, channel: "ONLINE_API", nowOverrideForTest: connectedClock,
+          });
+          return { release };
+        }
+        if (url.includes("/release-receipt/")) {
+          return recordCentreReleaseReceipt({
+            ...onlineScope, packageId: onlineBundle.encryptedPackage.id, channel: "ONLINE_API", verifiedOffline: false,
+          });
+        }
+        if (url.endsWith("/sync")) {
+          connectedSync = await ingestCentreSyncBundle({
+            ...onlineScope,
+            bundle: body as NonNullable<ReturnType<LocalCentreRuntimeEngine["prepareAutomaticSync"]>>,
+          });
+          return connectedSync;
+        }
+        throw new Error(`Unexpected central request ${url}`);
+      },
     });
+    await syncTick();
+    assert.equal(connectedRuntime.getHealth().unlocked, true);
     connectedRuntime.confirmCandidateOnLan({
       candidateId: onCand.id,
       attendanceStatus: "PRESENT",
@@ -290,13 +322,14 @@ async function main() {
     connectedClock = new Date(atStart.getTime() + 120_000);
     assert.equal(connectedRuntime.submitAttempt(onSession.sessionToken).status, "SUBMITTED");
     connectedRuntime.submitAttempt(secondConnectedSession.sessionToken);
-    const connectedSync = await ingestCentreSyncBundle({
-      examId: exam.id,
-      centreId: onlineCentre.id,
-      actorId: onlineOp.id,
-      bundle: connectedRuntime.exportSyncBundle(),
-    });
-    assert.equal(connectedSync.acceptedCount, 2);
+    assert.equal(connectedRuntime.prepareAutomaticSync(), null);
+    connectedClock = new Date(endTime.getTime() + 1_000);
+    const connectedBatch = connectedRuntime.prepareAutomaticSync();
+    assert.ok(connectedBatch);
+    assert.deepEqual(connectedRuntime.prepareAutomaticSync(), connectedBatch);
+    await syncTick();
+    assert.equal(connectedSync?.acceptedCount, 2);
+    assert.equal(connectedRuntime.prepareAutomaticSync(), null);
 
     // 14-22 (Disconnected centre): launch REAL local LAN server, unlock with <=200B compact token, answer + submit completely offline, then sync centrally!
     let localNow = atStart;
