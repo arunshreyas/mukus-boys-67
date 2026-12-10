@@ -1,31 +1,28 @@
 import crypto from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
-import { z } from "zod";
 import { recordAuditEvent } from "@/lib/audit/audit-log";
+import { startRequestTelemetry } from "@/lib/audit/request-logger";
 import { requirePermission } from "@/lib/auth/auth-service";
 import { prisma } from "@/lib/db/prisma";
 import { apiError, handleApiError, questionQuerySchema } from "@/lib/validation/api";
 import {
-  encryptAnswerKey,
-  encryptQuestionContent,
-} from "@/services/crypto/question-cipher";
-
-const CreateQuestionSchema = z.object({
-  topicCode: z.string().min(2),
-  subject: z.string().min(2).max(64).default("Biology"),
-  originalChapter: z.string().min(2).max(120),
-  promptText: z.string().min(10).max(4000),
-  options: z.array(z.string().min(1).max(1000)).length(4),
-  correctOptionIndex: z.number().int().min(0).max(3),
-  difficulty: z.number().finite().min(-3).max(3).default(0),
-});
+  AuthorQuestionSchema,
+  buildEncryptedAuthorQuestion,
+} from "@/services/ingestion/question-authoring";
 
 export async function GET(req: NextRequest) {
   const requestId = crypto.randomUUID();
+  const telemetry = startRequestTelemetry(req, requestId);
+
   let actor;
   try {
     actor = await requirePermission("questions:list_meta");
   } catch (err) {
+    await telemetry.log({
+      statusCode: err && typeof err === "object" && "status" in err ? Number(err.status) : 403,
+      outcome: "DENIED",
+      reasonCode: err instanceof Error ? err.message : "FORBIDDEN",
+    });
     return handleApiError(err, requestId);
   }
 
@@ -82,6 +79,13 @@ export async function GET(req: NextRequest) {
     }),
   ]);
 
+  await telemetry.log({
+    statusCode: 200,
+    actorId: actor.id,
+    actorRole: actor.role,
+    outcome: "ALLOWED",
+  });
+
   return NextResponse.json({
     page,
     pageSize,
@@ -106,10 +110,12 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   const requestId = crypto.randomUUID();
+  const telemetry = startRequestTelemetry(req, requestId);
+
   try {
     const actor = await requirePermission("questions:manage_own");
     const body = await req.json().catch(() => null);
-    const parsed = CreateQuestionSchema.safeParse(body);
+    const parsed = AuthorQuestionSchema.safeParse(body);
     if (!parsed.success) {
       return apiError(
         422,
@@ -119,13 +125,6 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const optionBodiesNorm = new Set(
-      parsed.data.options.map((o) => o.trim().toLowerCase())
-    );
-    if (optionBodiesNorm.size !== 4) {
-      return apiError(422, "DUPLICATE_OPTIONS", "All 4 options must be distinct", requestId);
-    }
-
     const topic = await prisma.topic.findUnique({
       where: { code: parsed.data.topicCode },
     });
@@ -133,33 +132,15 @@ export async function POST(req: NextRequest) {
       return apiError(404, "TOPIC_NOT_FOUND", `Topic ${parsed.data.topicCode} not found`, requestId);
     }
 
-    const optionIds = ["A", "B", "C", "D"] as const;
-    const correctOptionId = optionIds[parsed.data.correctOptionIndex];
-    const normStr = [
-      parsed.data.promptText.trim().toLowerCase(),
-      ...parsed.data.options.map((o) => o.trim().toLowerCase()),
-    ].join("|");
-    const contentFingerprint = crypto
-      .createHash("sha256")
-      .update(normStr, "utf8")
-      .digest("hex");
-
-    const encryptedContent = encryptQuestionContent(
-      {
-        blocks: [{ type: "TEXT", text: parsed.data.promptText.trim() }],
-        options: parsed.data.options.map((text, idx) => ({
-          id: optionIds[idx],
-          blocks: [{ type: "TEXT", text: text.trim() }],
-        })),
-      },
-      contentFingerprint,
-      1
-    );
-    const encryptedAnswerKey = encryptAnswerKey(
-      { correctOptionId },
-      contentFingerprint,
-      1
-    );
+    let encrypted;
+    try {
+      encrypted = buildEncryptedAuthorQuestion(parsed.data, 1);
+    } catch (e) {
+      if (e instanceof Error && e.message === "DUPLICATE_OPTIONS") {
+        return apiError(422, "DUPLICATE_OPTIONS", "All 4 options must be distinct", requestId);
+      }
+      throw e;
+    }
 
     const batch = await prisma.importBatch.upsert({
       where: { id: "setter-authored-batch" },
@@ -177,8 +158,8 @@ export async function POST(req: NextRequest) {
     const created = await prisma.question.create({
       data: {
         sourceRepo: "SETTER_AUTHORED_UI",
-        encryptedContent: encryptedContent as unknown as object,
-        encryptedAnswerKey: encryptedAnswerKey as unknown as object,
+        encryptedContent: encrypted.encryptedContent as unknown as object,
+        encryptedAnswerKey: encrypted.encryptedAnswerKey as unknown as object,
         subject: parsed.data.subject,
         originalChapter: parsed.data.originalChapter,
         originalExam: "SETTER_AUTHORED",
@@ -187,7 +168,7 @@ export async function POST(req: NextRequest) {
         difficulty: parsed.data.difficulty,
         difficultyProvenance: "SETTER_INITIAL_ESTIMATE",
         setterProvenance: "AUTHENTICATED_SETTER",
-        contentFingerprint,
+        contentFingerprint: encrypted.contentFingerprint,
         contentFormats: ["TEXT"],
         importBatchId: batch.id,
         validationStatus: "VALID",
@@ -213,8 +194,20 @@ export async function POST(req: NextRequest) {
       outcome: "ALLOWED",
     });
 
+    await telemetry.log({
+      statusCode: 201,
+      actorId: actor.id,
+      actorRole: actor.role,
+      outcome: "ALLOWED",
+    });
+
     return NextResponse.json({ question: created, requestId }, { status: 201 });
   } catch (err) {
+    await telemetry.log({
+      statusCode: err && typeof err === "object" && "status" in err ? Number(err.status) : 500,
+      outcome: "DENIED",
+      reasonCode: err instanceof Error ? err.message : "ERROR",
+    });
     return handleApiError(err, requestId);
   }
 }
