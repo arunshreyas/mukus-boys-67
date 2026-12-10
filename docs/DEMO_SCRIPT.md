@@ -1,15 +1,63 @@
-# GHOST PAPER judge demonstration
+# GHOST PAPER (`secured`) — Judge Demonstration Runbook
 
-Run `npm run centre-exam:isolated` for the repeatable service integration. For the live demonstration, use an isolated synthetic database and two centre LAN hosts or isolated network segments. Use the same local runtime on each. Set up the centre servers and operator credentials as described in [Architecture](../ARCHITECTURE.md).
+## 1. Automated Repeatable Full-Scale Run (< 3 minutes)
+Run the isolated in-memory PostgreSQL integration test:
 
-1. Sign in as a trustee and schedule one national digital exam with separate release, start and end times. Show 500 participating centres and 25,000 available seats. Show the actual roster, attendance and session counts separately.
-2. Import synthetic candidates for at least two seats at both demonstration centres. Try a duplicate roll number and seat 51. Show the rejected rows.
-3. Generate and independently verify all 500 paper variants. Show the unrounded IRT spread at each of the three ability points, then freeze the common commitment.
-4. Encrypt and distribute the packages. Export each centre’s scoped bundle and stage the matching local host. Load the terminal on registered computers before disconnecting the selected centre’s external uplink. Keep its LAN connected.
-5. Attempt early release and show the denial. Collect three different trustee approvals for the frozen commitment. At release, obtain the connected centre’s token from its authenticated API and deliver the disconnected centre’s compact token over the approved alternate channel or a clearly labelled simulation. Report wire bytes including the GP1 framing.
-6. Apply each token in its centre operator console. Confirm candidate identity and attendance. At each centre, authenticate two different workstations and check in the assigned candidates. Try an incorrect seat and an early start. Show the denial in each case.
-7. Begin after the scheduled start. Save different answers from two terminals, refresh one terminal, then reload the saved answers. Submit while the selected centre’s uplink remains disconnected and retain the local receipt.
-8. Restore external connectivity, export a batch from the LAN console and upload it through Centre Operations. Replay the same batch and show idempotency. Submit a changed copy and show conflict handling.
-9. Review centrally evaluated results as a trustee and publish. Demonstrate candidate lookup only with the separate result credential. End with the leak investigator and a synthetic mixed-source example.
+```bash
+npm run centre-exam:isolated
+```
 
-Record which steps were exercised and whether the disconnect was real or simulated. The prototype requires a supervised centre server clock, independent TTA key custody and an approved alternate release channel. The integration test is not a 25,000-session load test.
+**Expected output:**
+- Provisions `500` centres, `25,000` workstation credentials (`50` per centre), `40` setters, `5` trustees, `1` investigator, and `500` centre operators.
+- Simulates `400` connected and `100` disconnected centres (`seed: ghost-paper-connectivity-2026`).
+- Generates and independently validates `500` distinct 90-question papers (`<= 0.5` IRT spread at `theta in {-1, 0, +1}`), freezes Ed25519 commitments, encrypts & distributes packages, tests early release denial, collects 3-of-5 trustee approvals, issues `163`-byte `GP1:` compact offline tokens, runs local LAN candidate sessions, syncs `SyncBundle`, grades centrally, and publishes `4` candidate results.
+
+---
+
+## 2. Live Interactive Demonstration Setup (~5 minutes)
+
+### Required Environment Variables (`.env`)
+- `DATABASE_URL` / `DIRECT_URL` (PostgreSQL / Supabase)
+- `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` / `CLERK_SECRET_KEY` (Clerk institutional staff sign-in)
+- `QUESTION_ENCRYPTION_KEY` (64-char hex AES-256-GCM key)
+- `TTA_SIGNING_PRIVATE_KEY` / `TTA_SECRET` (Trusted-Time Authority keys)
+- For local LAN centre server (`npm run centre:local-server`):
+  - `CENTRE_RUNTIME_OPERATOR_TOKEN` (>= 32 chars)
+  - `CENTRE_RUNTIME_PRIVATE_KEY_FILE` (centre X25519 private key PEM)
+  - `CENTRE_RUNTIME_PACKAGE_PUBLIC_KEY_FILE` (pinned Ed25519 package-signing public key PEM)
+
+### Required Demonstration Accounts (Clerk Staff)
+- **Trustees (5):** Kalpana Singh, Mukesh Singh, Saurabh Singh, Avinash Soni, Raj Mohan Mishra (`/trustee`)
+- **Centre Operator:** any `CTR-001`..`CTR-500` operator (`/centre`)
+- **Investigator:** `/investigator`
+- *(Candidates do NOT use Clerk accounts.)*
+
+### Start Central App & Local Centre Server
+```bash
+npm run dev
+# In a second terminal, after exporting <centre-bundle.json> from /centre:
+npm run centre:local-server -- --bundle <centre-bundle.json> --port 4100
+```
+
+---
+
+## 3. Step-by-Step Judge Walkthrough
+
+1. **Schedule National Exam (`/trustee/exams`):** Sign in as a Trustee, schedule 1 national digital exam (`500` centres, `25,000` seats) with separate `releaseTime` (`T`), `startTime`, and `endTime`.
+2. **Import Candidate Roster (`/trustee/exams/[id]`):** Paste CSV (`rollNumber,fullName,centreCode,seatNumber`). Test a duplicate roll number and `seatNumber = 51` to confirm validation rejection. Record the issued `resultLookupCode` values.
+3. **Generate, Validate & Freeze (`/trustee/exams/[id]`):** Generate `500` unique papers, confirm IRT spread `<= 0.5` at `theta in {-1, 0, +1}`, freeze the SHA-256 + Ed25519 commitment, then click **Encrypt 500 packages** and **Distribute to 500 centres**.
+4. **Stage Bundle (`/centre`):** Sign in as a Centre Operator, acknowledge SHA-256 checksum, and click **Export pre-distribution bundle**. Start `npm run centre:local-server` with that bundle.
+5. **Simulate External Disconnect & Test Release Gate:** Disconnect external internet (or use an `OFFLINE` simulated centre) while keeping `localhost:4100` / LAN active. Attempt release before `T` -> verify `403` denial. Collect **3 of 5** Trustee approvals (`/trustee/approvals`), then at `>= T` request release:
+   - Connected centre: `ONLINE_API`
+   - Disconnected centre: `OFFLINE_SMS_COMPACT` (`163` wire bytes `GP1:` token, `<= 200` bytes).
+6. **LAN Operator Unlock & Attendance (`http://127.0.0.1:4100/operator`):** Authenticate with `CENTRE_RUNTIME_OPERATOR_TOKEN`, paste the `GP1:` token to unlock the paper, confirm candidate attendance, and optionally demonstrate seat reassignment (`1..50`).
+7. **Workstation Check-In & Exam (`http://127.0.0.1:4100/terminal`):** Authenticate the workstation with its per-device secret, check in with Roll Number + Full Name, verify early-start blocking before `startTime`, answer questions, **refresh the browser** to prove local `fsync` persistence, and submit.
+8. **Reconnect Sync & Grading:** In `/operator`, click **Export sync batch**. Restore internet, upload the JSON in `/centre` (**Upload and reconcile submissions**). Re-upload the same file to show idempotent duplicate handling.
+9. **Publish & Lookup Results + Leak Attribution:** Trustee publishes results (`/trustee/results`). Candidate retrieves topic-wise scores at `/terminal/results` using `Exam ID + Roll Number + Lookup Code`. Finally, open `/investigator/leaks` to submit synthetic leaked questions and inspect attribution hypotheses + uncertainty.
+
+---
+
+## 4. Troubleshooting & Simulated vs. Production Boundaries
+- **Simulated in Prototype:** 400/100 connectivity split (`centres:simulate`), local dev `TTA` module, and simulated alternate channel (`GP1:` copy/paste) instead of live SMS gateway.
+- **Production Requirements:** Independent TTA host/HSM custody, real SMS/satellite/out-of-band release channel, TLS certs on LAN hosts (`CENTRE_RUNTIME_TLS_CERT_FILE` / `KEY_FILE`), and load testing for 25,000 concurrent sessions.
+- **Build Note:** Use `npx next build --webpack` if Turbopack encounters local filesystem socket errors.
