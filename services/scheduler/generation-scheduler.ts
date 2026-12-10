@@ -1,0 +1,178 @@
+import crypto from "node:crypto";
+import { recordAuditEvent } from "@/lib/audit/audit-log";
+import { prisma } from "@/lib/db/prisma";
+import {
+  assertExamMutable,
+  assertValidExamTransition,
+  LifecycleError,
+} from "@/services/exams/lifecycle";
+import { executeExamGeneration } from "@/services/paper-generation/orchestrator";
+
+export function computeDefaultScheduleTargets(releaseTime: Date) {
+  return {
+    generationStartAt: new Date(releaseTime.getTime() - 3 * 3600_000),
+    distributionDeadline: new Date(releaseTime.getTime() - 30 * 60_000),
+  };
+}
+
+export async function scheduleExamGeneration(params: {
+  examId: string;
+  scheduledFor?: Date;
+  seed?: string;
+  actorId: string;
+  actorRole: string;
+  requestId?: string;
+}) {
+  const requestId = params.requestId ?? crypto.randomUUID();
+  const exam = await prisma.exam.findUnique({ where: { id: params.examId } });
+  if (!exam) {
+    throw new LifecycleError(422, "EXAM_NOT_FOUND", "Examination not found");
+  }
+
+  assertExamMutable(exam.status);
+  if (exam.status !== "SCHEDULED") {
+    assertValidExamTransition(exam.status, "SCHEDULED");
+  }
+
+  const activeJob = await prisma.generationJob.findFirst({
+    where: {
+      examId: params.examId,
+      status: { in: ["PENDING", "RUNNING"] },
+    },
+  });
+  if (activeJob) {
+    throw new LifecycleError(
+      409,
+      "DUPLICATE_GENERATION_JOB",
+      "A pending or running generation job already exists for this examination"
+    );
+  }
+
+  const defaults = computeDefaultScheduleTargets(exam.releaseTime);
+  const scheduledFor = params.scheduledFor ?? exam.generationStartAt ?? defaults.generationStartAt;
+  const randomSeed = params.seed ?? `sched-${params.examId}-${Date.now()}`;
+
+  const [updatedExam, job] = await prisma.$transaction([
+    prisma.exam.update({
+      where: { id: params.examId },
+      data: {
+        status: "SCHEDULED",
+        generationStartAt: scheduledFor,
+        distributionDeadline: exam.distributionDeadline ?? defaults.distributionDeadline,
+      },
+    }),
+    prisma.generationJob.create({
+      data: {
+        examId: params.examId,
+        status: "PENDING",
+        scheduledFor,
+        randomSeed,
+        createdBy: params.actorId,
+      },
+    }),
+  ]);
+
+  await recordAuditEvent({
+    requestId,
+    actorId: params.actorId,
+    actorRole: params.actorRole,
+    action: "EXAM_SCHEDULE_GENERATION",
+    resourceType: "GenerationJob",
+    resourceId: job.id,
+    outcome: "ALLOWED",
+    metadata: { examId: params.examId, scheduledFor: scheduledFor.toISOString() },
+  });
+
+  return { exam: updatedExam, job };
+}
+
+export async function runDueGenerationJobs(params: {
+  limit?: number;
+  actorId?: string;
+  actorRole?: string;
+} = {}) {
+  const limit = params.limit ?? 5;
+  const actorId = params.actorId ?? "SYSTEM_SCHEDULER";
+  const actorRole = params.actorRole ?? "ADMIN";
+  const now = new Date();
+
+  const candidates = await prisma.generationJob.findMany({
+    where: {
+      scheduledFor: { lte: now },
+      OR: [
+        { status: "PENDING" },
+        { status: "FAILED" },
+      ],
+    },
+    orderBy: { scheduledFor: "asc" },
+    take: limit,
+  });
+
+  const results: Array<{
+    jobId: string;
+    examId: string;
+    status: "COMPLETED" | "FAILED" | "SKIPPED";
+    generationRunId?: string;
+    error?: string;
+  }> = [];
+
+  for (const job of candidates) {
+    if (job.attempts >= job.maxAttempts) {
+      results.push({ jobId: job.id, examId: job.examId, status: "SKIPPED", error: "MAX_ATTEMPTS_EXCEEDED" });
+      continue;
+    }
+
+    const claim = await prisma.generationJob.updateMany({
+      where: { id: job.id, status: job.status },
+      data: {
+        status: "RUNNING",
+        lockedAt: new Date(),
+        attempts: { increment: 1 },
+      },
+    });
+    if (claim.count === 0) continue;
+
+    try {
+      const exec = await executeExamGeneration({
+        examId: job.examId,
+        actorId,
+        actorRole,
+        seed: job.randomSeed,
+      });
+
+      await prisma.generationJob.update({
+        where: { id: job.id },
+        data: {
+          status: "COMPLETED",
+          completedAt: new Date(),
+          generationRunId: exec.generationRunId,
+          lastError: null,
+        },
+      });
+
+      results.push({
+        jobId: job.id,
+        examId: job.examId,
+        status: "COMPLETED",
+        generationRunId: exec.generationRunId,
+      });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Scheduler execution error";
+      await prisma.generationJob.update({
+        where: { id: job.id },
+        data: {
+          status: "FAILED",
+          lastError: msg.slice(0, 1000),
+        },
+      });
+      results.push({
+        jobId: job.id,
+        examId: job.examId,
+        status: "FAILED",
+        error: msg,
+      });
+    }
+  }
+
+  return { processed: results.length, results };
+}

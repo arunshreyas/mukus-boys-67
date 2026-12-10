@@ -17,6 +17,7 @@
     "users:validate": "tsx scripts/users-validate.ts",
     "admin:create": "tsx scripts/create-admin.ts",
     "exam:demo": "tsx scripts/demo-generate-exam.ts",
+    "scheduler:run": "tsx scripts/run-scheduler.ts",
     "centres:simulate": "tsx scripts/centres-simulate.ts",
     "centres:validate": "tsx scripts/centres-validate.ts",
     "centres:stats": "tsx scripts/centres-stats.ts",
