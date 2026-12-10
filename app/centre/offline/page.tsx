@@ -77,8 +77,9 @@ function OfflineCentreUnlockContent() {
     checkOfflineStorageReadiness(initialExam || undefined)
       .then(setReadiness)
       .catch(() => undefined);
-    void refreshQueueCount();
+    const t = setTimeout(() => void refreshQueueCount(), 0);
     return () => {
+      clearTimeout(t);
       window.removeEventListener("online", onOnline);
       window.removeEventListener("offline", onOffline);
     };

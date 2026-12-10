@@ -128,7 +128,8 @@ export default function AdminExamDetailPage() {
   }, [examId]);
 
   useEffect(() => {
-    void loadAll();
+    const t = setTimeout(() => void loadAll(), 0);
+    return () => clearTimeout(t);
   }, [loadAll]);
 
   async function runPostAction(path: string, label: string) {
