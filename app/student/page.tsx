@@ -2,17 +2,14 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { PortalShell } from "@/components/ui/PortalShell";
 import {
-  ActionButton,
   EmptyState,
   FeedbackBanner,
-  FieldLabel,
+  LoadingSkeleton,
   MetricTile,
   PageHeader,
   Panel,
   StatusPill,
-  TextInput,
 } from "@/components/ui/Primitives";
 
 interface StudentProfile {
@@ -23,10 +20,36 @@ interface StudentProfile {
   profileCompleted: boolean;
 }
 
+interface EnrolledExam {
+  id: string;
+  deliveryMode: string;
+  enrollmentStatus: string;
+  admissionRef: string | null;
+  centre: { code: string; name: string } | null;
+  exam: {
+    id: string;
+    name: string;
+    startTime: string;
+    endTime: string;
+    durationMinutes: number;
+    questionCount: number;
+    status: string;
+  };
+  attempt?: {
+    id: string;
+    attemptStatus: string;
+  } | null;
+}
+
+interface AnalyticsOverview {
+  completedExaminations: number;
+  averagePercentage: number | null;
+  highestPercentage: number | null;
+}
+
 interface AvailableExam {
   id: string;
   name: string;
-  deliveryMode: string;
   durationMinutes: number;
   questionCount: number;
   startTime: string;
@@ -34,349 +57,223 @@ interface AvailableExam {
   enrollment: { id: string; enrollmentStatus: string } | null;
 }
 
-interface EnrolledExam {
-  id: string;
-  deliveryMode: string;
-  enrollmentStatus: string;
-  admissionRef: string | null;
-  centre: { code: string; name: string } | null;
-  exam: { id: string; name: string; startTime: string; status: string };
-}
-
-interface AnalyticsOverview {
-  completedExaminations: number;
-  averagePercentage: number | null;
-  highestPercentage: number | null;
-  emptyState: boolean;
-}
-
-interface TopicAnalytics {
-  available: boolean;
-  reason?: string;
-  topics: Array<{ topicCode: string; topicName: string; percentage: number; score: number; maxScore: number }>;
-}
-
-const STUDENT_NAV = [
-  { href: "/student", label: "Dashboard" },
-  { href: "/student/exam", label: "Digital Exam Room" },
-  { href: "/portal", label: "Portal Switcher" },
-] as const;
-
-export default function StudentPortalPage() {
+export default function StudentDashboardPage() {
   const [profile, setProfile] = useState<StudentProfile | null>(null);
-  const [available, setAvailable] = useState<AvailableExam[]>([]);
   const [enrollments, setEnrollments] = useState<EnrolledExam[]>([]);
+  const [available, setAvailable] = useState<AvailableExam[]>([]);
   const [overview, setOverview] = useState<AnalyticsOverview | null>(null);
-  const [topics, setTopics] = useState<TopicAnalytics | null>(null);
-  const [admission, setAdmission] = useState<Record<string, unknown> | null>(null);
-  const [feedback, setFeedback] = useState<{ tone: "success" | "error"; message: string } | null>(null);
+  const [loading, setLoading] = useState(true);
 
-  const [fullName, setFullName] = useState("");
-  const [regCode, setRegCode] = useState("");
-  const [institution, setInstitution] = useState("");
-  const [grade, setGrade] = useState("");
+  const loadDashboard = useCallback(async () => {
+    setLoading(true);
+    try {
+      const [meRes, enrRes, avRes, anRes] = await Promise.all([
+        fetch("/api/v1/students/me"),
+        fetch("/api/v1/students/me/exams?filter=upcoming"),
+        fetch("/api/v1/exams/available?openOnly=true&page=1&pageSize=5"),
+        fetch("/api/v1/students/me/analytics/overview"),
+      ]);
 
-  const loadAll = useCallback(async () => {
-    const [meRes, avRes, enrRes, anRes] = await Promise.all([
-      fetch("/api/v1/students/me"),
-      fetch("/api/v1/exams/available"),
-      fetch("/api/v1/students/me/exams"),
-      fetch("/api/v1/students/me/analytics/overview"),
-    ]);
-
-    if (meRes.ok) {
-      const d = await meRes.json();
-      if (d.profile) {
-        setProfile(d.profile);
-        setFullName(d.profile.fullName ?? "");
-        setRegCode(d.profile.registrationCode ?? "");
-        setInstitution(d.profile.institution ?? "");
-        setGrade(d.profile.academicGrade ?? "");
+      if (meRes.ok) {
+        const d = await meRes.json();
+        setProfile(d.profile ?? null);
       }
-    }
-    if (avRes.ok) {
-      const d = await avRes.json();
-      setAvailable(d.items ?? []);
-    }
-    if (enrRes.ok) {
-      const d = await enrRes.json();
-      setEnrollments(d.enrollments ?? []);
-    }
-    if (anRes.ok) {
-      const d = await anRes.json();
-      setOverview(d.overview ?? null);
-      setTopics(d.topicAnalytics ?? null);
+      if (enrRes.ok) {
+        const d = await enrRes.json();
+        setEnrollments(d.enrollments ?? []);
+      }
+      if (avRes.ok) {
+        const d = await avRes.json();
+        setAvailable(d.items ?? []);
+      }
+      if (anRes.ok) {
+        const d = await anRes.json();
+        setOverview(d.overview ?? null);
+      }
+    } finally {
+      setLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    const timer = setTimeout(() => {
-      void loadAll();
-    }, 0);
-    return () => clearTimeout(timer);
-  }, [loadAll]);
+    const t = setTimeout(() => void loadDashboard(), 0);
+    return () => clearTimeout(t);
+  }, [loadDashboard]);
 
-  async function handleSaveProfile(e: React.FormEvent) {
-    e.preventDefault();
-    setFeedback(null);
-    const endpoint = profile ? "/api/v1/students/me" : "/api/v1/students/register";
-    const method = profile ? "PATCH" : "POST";
-    const payload = profile
-      ? { fullName, institution: institution || null, academicGrade: grade || null }
-      : { fullName, registrationCode: regCode, institution: institution || undefined, academicGrade: grade || undefined };
-
-    const res = await fetch(endpoint, {
-      method,
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
-    });
-    const d = await res.json().catch(() => null);
-    if (!res.ok) {
-      setFeedback({ tone: "error", message: d?.error?.message ?? "Profile update failed" });
-      return;
-    }
-    setFeedback({ tone: "success", message: "Student profile saved." });
-    loadAll();
-  }
-
-  async function handleEnroll(examId: string, deliveryMode: "DIGITAL" | "PHYSICAL") {
-    setFeedback(null);
-    const res = await fetch(`/api/v1/exams/${examId}/enroll`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ deliveryMode }),
-    });
-    const d = await res.json().catch(() => null);
-    if (!res.ok) {
-      setFeedback({ tone: "error", message: d?.error?.message ?? "Enrolment failed" });
-      return;
-    }
-    setFeedback({
-      tone: "success",
-      message: `Enrolled (${deliveryMode}). Admission reference: ${d.enrollment.admissionRef}`,
-    });
-    loadAll();
-  }
-
-  async function handleViewAdmission(examId: string) {
-    setFeedback(null);
-    const res = await fetch(`/api/v1/students/me/exams/${examId}/admission`);
-    const d = await res.json().catch(() => null);
-    if (res.ok) setAdmission(d.admission);
-    else setFeedback({ tone: "error", message: d?.error?.message ?? "Failed to load admit card" });
-  }
+  const nextExam = enrollments[0] ?? null;
 
   return (
-    <PortalShell roleLabel="CANDIDATE" navItems={STUDENT_NAV}>
-      <div className="space-y-8">
-        <PageHeader
-          badge={profile?.profileCompleted ? "Verified candidate" : "Registration"}
-          title={profile ? `Welcome, ${profile.fullName}` : "Candidate portal"}
-          description="Manage your candidate profile, register for upcoming examinations, view centre allocations and admit cards, and track published results."
-          actions={
+    <div className="space-y-8">
+      <PageHeader
+        badge={profile ? `Reg ${profile.registrationCode}` : "Candidate workspace"}
+        title={profile ? `Welcome, ${profile.fullName}` : "Candidate examination portal"}
+        description="View your upcoming examinations, waiting-room readiness, admit cards, and published scores."
+        actions={
+          <div className="flex flex-wrap gap-2">
+            <Link
+              href="/student/exams"
+              className="rounded-md border border-[#27272A] bg-[#18181B] px-3.5 py-2 text-[13px] font-medium text-[#FAFAFA]"
+            >
+              Browse examinations
+            </Link>
             <Link
               href="/student/exam"
-              className="inline-flex items-center justify-center rounded-md bg-[#FAFAFA] px-4 py-2 text-[13px] font-medium text-[#09090B] hover:opacity-90"
+              className="rounded-md bg-[#FAFAFA] px-3.5 py-2 text-[13px] font-medium text-[#09090B]"
             >
-              Open digital exam room
+              Open exam room
             </Link>
-          }
+          </div>
+        }
+      />
+
+      {!loading && (!profile || !profile.profileCompleted) && (
+        <FeedbackBanner
+          tone="info"
+          message="Complete your candidate profile before registering for upcoming examinations."
         />
+      )}
 
-        {feedback && <FeedbackBanner tone={feedback.tone} message={feedback.message} />}
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+        <MetricTile label="Upcoming Exams" value={enrollments.length} hint="Active enrolments" />
+        <MetricTile
+          label="Completed"
+          value={overview?.completedExaminations ?? 0}
+          hint="Published evaluations"
+        />
+        <MetricTile
+          label="Average Score"
+          value={overview?.averagePercentage !== null && overview?.averagePercentage !== undefined ? `${overview.averagePercentage}%` : "—"}
+          hint="Verified results"
+        />
+        <MetricTile
+          label="Peak Score"
+          value={overview?.highestPercentage !== null && overview?.highestPercentage !== undefined ? `${overview.highestPercentage}%` : "—"}
+          hint="Highest percentile"
+        />
+      </div>
 
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-          <MetricTile label="Enrolments" value={enrollments.length} hint="Active & past cycles" />
-          <MetricTile
-            label="Completed Exams"
-            value={overview?.completedExaminations ?? 0}
-            hint="Published results only"
-          />
-          <MetricTile
-            label="Average Score"
-            value={overview?.averagePercentage !== null && overview?.averagePercentage !== undefined ? `${overview.averagePercentage}%` : "—"}
-            hint="Normalized across cycles"
-          />
-          <MetricTile
-            label="Highest Score"
-            value={overview?.highestPercentage !== null && overview?.highestPercentage !== undefined ? `${overview.highestPercentage}%` : "—"}
-            hint="Verified published peak"
-          />
-        </div>
-
-        <Panel
-          title="Candidate profile"
-          subtitle="Registration number and full name are required before enrolling in examinations."
-        >
-          <form onSubmit={handleSaveProfile} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 items-end">
-            <div>
-              <FieldLabel htmlFor="stu-name">Full name</FieldLabel>
-              <TextInput id="stu-name" value={fullName} onChange={(e) => setFullName(e.target.value)} required />
-            </div>
-            <div>
-              <FieldLabel htmlFor="stu-reg">Registration code</FieldLabel>
-              <TextInput
-                id="stu-reg"
-                value={regCode}
-                onChange={(e) => setRegCode(e.target.value)}
-                disabled={Boolean(profile)}
-                placeholder="STU-2026-001"
-                required
-              />
-            </div>
-            <div>
-              <FieldLabel htmlFor="stu-inst">Institution</FieldLabel>
-              <TextInput id="stu-inst" value={institution} onChange={(e) => setInstitution(e.target.value)} />
-            </div>
-            <div>
-              <FieldLabel htmlFor="stu-grade">Grade / Track</FieldLabel>
-              <TextInput id="stu-grade" value={grade} onChange={(e) => setGrade(e.target.value)} placeholder="Grade 12" />
-            </div>
-            <div className="sm:col-span-2 lg:col-span-4 flex justify-end">
-              <ActionButton type="submit" variant="primary">
-                {profile ? "Update profile" : "Complete registration"}
-              </ActionButton>
-            </div>
-          </form>
-        </Panel>
-
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
-          <Panel title="Available examinations" subtitle="Select delivery mode where permitted.">
-            {available.length === 0 ? (
-              <EmptyState
-                title="No open examinations"
-                description="Scheduled examinations accepting candidate registrations will appear here."
-              />
-            ) : (
-              <div className="divide-y divide-[#27272A]">
-                {available.map((ex) => (
-                  <div key={ex.id} className="py-3 flex flex-wrap items-center justify-between gap-2">
-                    <div>
-                      <div className="text-[13px] font-medium text-[#FAFAFA]">{ex.name}</div>
-                      <div className="font-mono text-[11px] text-[#71717A]">
-                        {ex.questionCount} Qs · {ex.durationMinutes} mins · {ex.startTime.slice(0, 10)}
-                      </div>
-                    </div>
-                    {ex.enrollment ? (
-                      <StatusPill tone="success" label={ex.enrollment.enrollmentStatus} />
-                    ) : (
-                      <div className="flex gap-1.5">
-                        <ActionButton
-                          variant="primary"
-                          disabled={!ex.registrationOpen}
-                          onClick={() => handleEnroll(ex.id, "DIGITAL")}
-                          className="px-2.5 py-1 text-[11px]"
-                        >
-                          Enroll Digital
-                        </ActionButton>
-                        <ActionButton
-                          variant="secondary"
-                          disabled={!ex.registrationOpen}
-                          onClick={() => handleEnroll(ex.id, "PHYSICAL")}
-                          className="px-2.5 py-1 text-[11px]"
-                        >
-                          Enroll Physical
-                        </ActionButton>
-                      </div>
-                    )}
-                  </div>
-                ))}
-              </div>
-            )}
-          </Panel>
-
-          <Panel title="My enrolments & admit cards" subtitle="Non-secret admission verification records.">
-            {enrollments.length === 0 ? (
-              <EmptyState
-                title="No enrolments yet"
-                description="Register for an open examination to view your centre allocation."
-              />
-            ) : (
-              <div className="divide-y divide-[#27272A]">
-                {enrollments.map((enr) => (
-                  <div key={enr.id} className="py-3 flex flex-wrap items-center justify-between gap-2">
-                    <div>
-                      <div className="text-[13px] font-medium text-[#FAFAFA]">{enr.exam.name}</div>
-                      <div className="font-mono text-[11px] text-[#71717A]">
-                        {enr.deliveryMode} · Centre {enr.centre?.code ?? "Pending"} · {enr.admissionRef ?? "—"}
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <StatusPill tone="neutral" label={enr.enrollmentStatus} />
-                      <ActionButton
-                        variant="secondary"
-                        onClick={() => handleViewAdmission(enr.exam.id)}
-                        className="px-2.5 py-1 text-[11px]"
-                      >
-                        Admit card
-                      </ActionButton>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </Panel>
-        </div>
-
-        {admission && (
+      {loading ? (
+        <LoadingSkeleton rows={3} />
+      ) : (
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 items-start">
           <Panel
-            title="Examination admit card"
-            rightSlot={
-              <ActionButton variant="secondary" onClick={() => window.print()}>
-                Print admit card
-              </ActionButton>
-            }
+            title="Next scheduled examination"
+            subtitle="Authorised paper access opens only after trustee quorum and trusted-time verification at release."
+            className="lg:col-span-2"
           >
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 font-mono text-[12px]">
-              <div>
-                <div className="text-[#71717A]">ADMISSION REF</div>
-                <div className="text-[#FAFAFA]">{String(admission.admissionRef ?? "—")}</div>
-              </div>
-              <div>
-                <div className="text-[#71717A]">REPORTING TIME (UTC)</div>
-                <div className="text-[#FAFAFA]">{String(admission.reportingTime ?? "—")}</div>
-              </div>
-              <div>
-                <div className="text-[#71717A]">MODE</div>
-                <div className="text-[#FAFAFA]">{String(admission.deliveryMode ?? "—")}</div>
-              </div>
-            </div>
-          </Panel>
-        )}
-
-        <Panel
-          title="Topic-level performance analytics"
-          subtitle="Computed exclusively from published digital examination evaluations."
-        >
-          {!topics || !topics.available ? (
-            <EmptyState
-              title="Topic breakdown unavailable"
-              description={
-                topics?.reason ??
-                "Complete a digital examination and wait for result publication to unlock topic analytics."
-              }
-            />
-          ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
-              {topics.topics.map((t) => (
-                <div
-                  key={t.topicCode}
-                  className="rounded-md border border-[#27272A] bg-[#09090B] p-3 space-y-1"
-                >
-                  <div className="font-mono text-[11px] text-[#71717A]">{t.topicCode}</div>
-                  <div className="text-[12px] font-medium text-[#FAFAFA] truncate">{t.topicName}</div>
-                  <div className="font-mono text-[16px] font-semibold text-[#FAFAFA] tabular-nums">
-                    {t.percentage}%
+            {!nextExam ? (
+              <EmptyState
+                title="No upcoming examination enrolled"
+                description="Browse available examinations to register for an open assessment cycle."
+              />
+            ) : (
+              <div className="rounded-lg border border-[#27272A] bg-[#09090B] p-5 space-y-4">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <div className="text-[17px] font-semibold text-[#FAFAFA]">
+                      {nextExam.exam.name}
+                    </div>
+                    <div className="font-mono text-[12px] text-[#A1A1AA] mt-1">
+                      Starts {nextExam.exam.startTime.slice(0, 19).replace("T", " ")} UTC · {nextExam.exam.durationMinutes} mins · {nextExam.exam.questionCount} MCQs
+                    </div>
                   </div>
-                  <div className="font-mono text-[11px] text-[#A1A1AA]">
-                    {t.score}/{t.maxScore}
+                  <div className="flex flex-wrap gap-2">
+                    <StatusPill label={nextExam.deliveryMode} />
+                    <StatusPill
+                      tone={
+                        nextExam.exam.status === "RELEASED" || nextExam.exam.status === "IN_PROGRESS"
+                          ? "success"
+                          : "warning"
+                      }
+                      label={nextExam.exam.status}
+                    />
                   </div>
                 </div>
-              ))}
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-[12px] font-mono border-t border-[#27272A] pt-3">
+                  <div>
+                    <div className="text-[#71717A]">ASSIGNED CENTRE</div>
+                    <div className="text-[#FAFAFA]">
+                      {nextExam.centre ? `${nextExam.centre.code} · ${nextExam.centre.name}` : "Pending allocation"}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-[#71717A]">ADMISSION REF</div>
+                    <div className="text-[#FAFAFA]">{nextExam.admissionRef ?? "—"}</div>
+                  </div>
+                  <div>
+                    <div className="text-[#71717A]">ATTEMPT</div>
+                    <div className="text-[#FAFAFA]">{nextExam.attempt?.attemptStatus ?? "NOT STARTED"}</div>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2 pt-1">
+                  <Link
+                    href={`/student/exams/${nextExam.exam.id}`}
+                    className="rounded-md border border-[#27272A] bg-[#18181B] px-3.5 py-2 text-[12px] font-medium text-[#FAFAFA]"
+                  >
+                    Details &amp; admit card
+                  </Link>
+                  {nextExam.deliveryMode === "DIGITAL" &&
+                  (nextExam.exam.status === "RELEASED" || nextExam.exam.status === "IN_PROGRESS") ? (
+                    <Link
+                      href={`/student/exam?examId=${nextExam.exam.id}`}
+                      className="rounded-md bg-[#FAFAFA] px-3.5 py-2 text-[12px] font-semibold text-[#09090B]"
+                    >
+                      {nextExam.attempt?.attemptStatus === "IN_PROGRESS"
+                        ? "Resume examination"
+                        : "Enter waiting room"}
+                    </Link>
+                  ) : (
+                    <span className="font-mono text-[11px] text-[#71717A]">
+                      {nextExam.deliveryMode === "PHYSICAL"
+                        ? "Physical centre session — present admit card at assigned hall."
+                        : `Waiting room opens upon authorised release (currently ${nextExam.exam.status}).`}
+                    </span>
+                  )}
+                </div>
+              </div>
+            )}
+          </Panel>
+
+          <Panel title="Quick links & open calls">
+            <div className="space-y-3">
+              {!profile?.profileCompleted && (
+                <Link
+                  href="/student/profile"
+                  className="block rounded border border-[#F59E0B]/40 bg-[#09090B] p-3 text-[12px] text-[#FCD34D]"
+                >
+                  Complete candidate profile →
+                </Link>
+              )}
+              {available.length === 0 ? (
+                <p className="text-[12px] text-[#71717A]">
+                  No new registrations are currently open. Check Examinations for all scheduled cycles.
+                </p>
+              ) : (
+                available.map((ex) => (
+                  <Link
+                    key={ex.id}
+                    href={`/student/exams/${ex.id}`}
+                    className="block rounded border border-[#27272A] bg-[#09090B] p-3 hover:border-[#3F3F46]"
+                  >
+                    <div className="text-[13px] font-medium text-[#FAFAFA]">{ex.name}</div>
+                    <div className="font-mono text-[11px] text-[#71717A] mt-0.5">
+                      {ex.questionCount} MCQs · {ex.durationMinutes} mins · {ex.enrollment ? "Enrolled" : "Open"}
+                    </div>
+                  </Link>
+                ))
+              )}
+              <Link
+                href="/student/results"
+                className="block rounded border border-[#27272A] bg-[#18181B] px-3 py-2 text-center text-[12px] font-medium text-[#FAFAFA]"
+              >
+                View results &amp; history
+              </Link>
             </div>
-          )}
-        </Panel>
-      </div>
-    </PortalShell>
+          </Panel>
+        </div>
+      )}
+    </div>
   );
 }
