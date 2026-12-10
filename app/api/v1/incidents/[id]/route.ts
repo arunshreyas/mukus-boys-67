@@ -24,7 +24,7 @@ export async function GET(
   const { id } = await context.params;
 
   try {
-    const actor = await requireAnyRole(["ADMIN", "INVESTIGATOR", "TRUSTEE"]);
+    const actor = await requireAnyRole(["INVESTIGATOR", "TRUSTEE"]);
 
     const incident = await prisma.securityIncident.findUnique({ where: { id } });
     if (!incident) {
@@ -66,7 +66,7 @@ export async function GET(
           timestamp: true,
         },
       }),
-      actor.role === "ADMIN" || actor.role === "INVESTIGATOR"
+      actor.role === "TRUSTEE" || actor.role === "INVESTIGATOR"
         ? prisma.apiRequestLog.findMany({
             where: {
               OR: [
@@ -141,7 +141,7 @@ export async function PATCH(
   const { id } = await context.params;
   try {
     const actor = await requireActiveUser();
-    if (actor.role !== "ADMIN" && actor.role !== "INVESTIGATOR") {
+    if (actor.role !== "INVESTIGATOR") {
       await telemetry.log({
         statusCode: 403,
         actorId: actor.id,
@@ -150,7 +150,7 @@ export async function PATCH(
         reasonCode: "FORBIDDEN",
       });
       return NextResponse.json(
-        { error: { code: "FORBIDDEN", message: "ADMIN or INVESTIGATOR required", requestId } },
+        { error: { code: "FORBIDDEN", message: "INVESTIGATOR required to resolve or dismiss security incidents", requestId } },
         { status: 403 }
       );
     }

@@ -93,7 +93,7 @@ export async function runDueGenerationJobs(params: {
 } = {}) {
   const limit = params.limit ?? 5;
   const actorId = params.actorId ?? "SYSTEM_SCHEDULER";
-  const actorRole = params.actorRole ?? "ADMIN";
+  const actorRole = params.actorRole ?? "TRUSTEE";
   const now = new Date();
 
   const candidates = await prisma.generationJob.findMany({

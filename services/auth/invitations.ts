@@ -25,11 +25,18 @@ export async function createPrivilegedInvitation(params: {
   if (!targetUser) {
     throw new AuthError(403, "USER_NOT_FOUND", "Target user does not exist");
   }
-  if (targetUser.role === "STUDENT") {
+  if (targetUser.role === "STUDENT" || targetUser.role === "ADMIN") {
     throw new AuthError(
       403,
       "PRIVILEGED_ROLE_REQUIRED",
-      "Privileged invitations cannot be issued for STUDENT accounts"
+      "Invitations cannot be issued for STUDENT or retired ADMIN accounts"
+    );
+  }
+  if (targetUser.role === "TRUSTEE") {
+    throw new AuthError(
+      403,
+      "TRUSTEE_GOVERNANCE_PROTECTED",
+      "Voting TRUSTEE identities are provisioned via infrastructure bootstrap only"
     );
   }
   if (targetUser.clerkId && targetUser.identityLinked) {
@@ -68,7 +75,7 @@ export async function createPrivilegedInvitation(params: {
   await recordAuditEvent({
     requestId,
     actorId: params.issuedByAdminId,
-    actorRole: "ADMIN",
+    actorRole: "TRUSTEE",
     action: "ISSUE_PRIVILEGED_INVITATION",
     resourceType: "PrivilegedInvitation",
     resourceId: invitation.id,
@@ -116,8 +123,12 @@ export function verifyInvitationAcceptanceEligibility(params: {
   if (params.authenticatedEmail.trim().toLowerCase() !== inv.invitedEmail.toLowerCase()) {
     throw new AuthError(403, "INVITATION_EMAIL_MISMATCH", "Authenticated email does not match invitation");
   }
-  if (params.targetUserRole !== inv.intendedRole || params.targetUserRole === "STUDENT") {
-    throw new AuthError(403, "INVITATION_ROLE_MISMATCH", "Target user role does not match invitation");
+  if (
+    params.targetUserRole !== inv.intendedRole ||
+    params.targetUserRole === "STUDENT" ||
+    params.targetUserRole === "ADMIN"
+  ) {
+    throw new AuthError(403, "INVITATION_ROLE_MISMATCH", "Target user role does not match active governance policy");
   }
 }
 

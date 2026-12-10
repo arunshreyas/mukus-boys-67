@@ -13,11 +13,7 @@ export async function GET(req: Request) {
   const telemetry = startRequestTelemetry(req, requestId);
   try {
     const actor = await requireActiveUser();
-    if (
-      actor.role !== "ADMIN" &&
-      actor.role !== "INVESTIGATOR" &&
-      actor.role !== "TRUSTEE"
-    ) {
+    if (actor.role !== "INVESTIGATOR" && actor.role !== "TRUSTEE") {
       await telemetry.log({
         statusCode: 403,
         actorId: actor.id,
@@ -26,7 +22,7 @@ export async function GET(req: Request) {
         reasonCode: "FORBIDDEN",
       });
       return NextResponse.json(
-        { error: { code: "FORBIDDEN", message: "ADMIN, INVESTIGATOR, or TRUSTEE required", requestId } },
+        { error: { code: "FORBIDDEN", message: "INVESTIGATOR or TRUSTEE required", requestId } },
         { status: 403 }
       );
     }

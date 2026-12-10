@@ -11,7 +11,7 @@ export async function POST(
 ) {
   const requestId = crypto.randomUUID();
   try {
-    const actor = await requireAnyRole(["ADMIN", "TRUSTEE", "INVESTIGATOR"]);
+    const actor = await requireAnyRole(["TRUSTEE", "INVESTIGATOR"]);
     const { id } = await context.params;
 
     const result = await verifyExamCommitment(id);

@@ -16,7 +16,7 @@ export async function POST(
   const telemetry = startRequestTelemetry(req, requestId);
   const { id: examId } = await context.params;
   try {
-    const actor = await requireRole("ADMIN");
+    const actor = await requireRole("TRUSTEE");
     const result = await publishExamResults({
       examId,
       actorId: actor.id,

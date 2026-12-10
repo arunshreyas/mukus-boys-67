@@ -25,12 +25,20 @@ export async function PATCH(
     }
 
     if (actor.id === id && parsed.data.status !== "ACTIVE") {
-      return apiError(409, "SELF_LOCKOUT_PREVENTED", "Administrators cannot suspend or disable their own account", requestId);
+      return apiError(409, "SELF_LOCKOUT_PREVENTED", "Trustees cannot suspend or disable their own account", requestId);
     }
 
     const target = await prisma.user.findUnique({ where: { id } });
     if (!target) {
       return apiError(404, "NOT_FOUND", "User not found", requestId);
+    }
+    if (target.role === "TRUSTEE" || target.role === "ADMIN") {
+      return apiError(
+        403,
+        "TRUSTEE_GOVERNANCE_PROTECTED",
+        "Voting TRUSTEE identities and retired ADMIN records cannot be modified via ordinary user management",
+        requestId
+      );
     }
 
     const updated = await prisma.user.update({

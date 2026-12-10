@@ -18,7 +18,7 @@ const centreListQuerySchema = z.object({
 export async function GET(req: NextRequest) {
   const requestId = crypto.randomUUID();
   try {
-    const actor = await requireAnyRole(["ADMIN", "INVESTIGATOR"]);
+    const actor = await requireAnyRole(["TRUSTEE", "INVESTIGATOR"]);
     const parsed = centreListQuerySchema.safeParse(
       Object.fromEntries(req.nextUrl.searchParams.entries())
     );

@@ -17,7 +17,7 @@ export async function POST(
   const { id: examId } = await context.params;
   try {
     const actor = await requireActiveUser();
-    if (actor.role !== "ADMIN") {
+    if (actor.role !== "TRUSTEE") {
       await telemetry.log({
         statusCode: 403,
         actorId: actor.id,
@@ -27,7 +27,7 @@ export async function POST(
         examId,
       });
       return NextResponse.json(
-        { error: { code: "FORBIDDEN", message: "Only ADMIN can initiate encryption", requestId } },
+        { error: { code: "FORBIDDEN", message: "Only TRUSTEE can initiate encryption", requestId } },
         { status: 403 }
       );
     }

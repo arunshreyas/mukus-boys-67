@@ -119,7 +119,7 @@ async function GateInner({
 
   return (
     <ManagementShell
-      roleLabel={requiredRole as "ADMIN" | "SETTER" | "TRUSTEE" | "CENTRE_OPERATOR" | "INVESTIGATOR"}
+      roleLabel={requiredRole as "SETTER" | "TRUSTEE" | "CENTRE_OPERATOR" | "INVESTIGATOR"}
       actorName={actor.name}
       actorEmail={actor.email}
       navItems={navItems}

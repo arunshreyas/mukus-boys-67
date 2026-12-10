@@ -18,7 +18,7 @@ export async function GET(
   const { id: examId } = await context.params;
   try {
     const actor = await requireActiveUser();
-    if (actor.role !== "ADMIN") {
+    if (actor.role !== "TRUSTEE") {
       await telemetry.log({
         statusCode: 403,
         actorId: actor.id,
@@ -28,7 +28,7 @@ export async function GET(
         examId,
       });
       return NextResponse.json(
-        { error: { code: "FORBIDDEN", message: "ADMIN access required", requestId } },
+        { error: { code: "FORBIDDEN", message: "TRUSTEE access required", requestId } },
         { status: 403 }
       );
     }
@@ -70,7 +70,7 @@ export async function POST(
   const { id: examId } = await context.params;
   try {
     const actor = await requireActiveUser();
-    if (actor.role !== "ADMIN") {
+    if (actor.role !== "TRUSTEE") {
       await telemetry.log({
         statusCode: 403,
         actorId: actor.id,
@@ -80,7 +80,7 @@ export async function POST(
         examId,
       });
       return NextResponse.json(
-        { error: { code: "FORBIDDEN", message: "Only ADMIN can distribute packages", requestId } },
+        { error: { code: "FORBIDDEN", message: "Only TRUSTEE can distribute packages", requestId } },
         { status: 403 }
       );
     }

@@ -16,11 +16,15 @@ export type Permission =
   | "attempts:own";
 
 /**
- * Centralised deny-by-default RBAC permissions matrix.
- * Mirrors AGENTS.md Section 4 boundaries.
+ * Centralised deny-by-default 5-role RBAC permissions matrix.
+ * Examination operational governance is consolidated into TRUSTEE, while
+ * cryptographic release remains dual-gated by 3-of-5 distinct TRUSTEE Shamir
+ * approvals + Independent Trusted-Time Authority (TTA) at release time T.
+ * Legacy ADMIN holds zero operational permissions and is kept only for historical DB compatibility.
  */
 export const ROLE_PERMISSIONS: Readonly<Record<UserRole, readonly Permission[]>> = {
-  ADMIN: [
+  ADMIN: [],
+  TRUSTEE: [
     "users:read",
     "users:provision",
     "users:manage_status",
@@ -29,9 +33,9 @@ export const ROLE_PERMISSIONS: Readonly<Record<UserRole, readonly Permission[]>>
     "questions:preview",
     "centres:read_all",
     "exams:configure",
+    "release:approve",
   ],
   SETTER: ["questions:list_meta", "questions:manage_own", "questions:preview"],
-  TRUSTEE: ["release:approve"],
   CENTRE_OPERATOR: ["centres:read_own"],
   INVESTIGATOR: ["questions:list_meta", "investigations:manage"],
   STUDENT: ["attempts:own"],
@@ -54,7 +58,7 @@ export interface ActorIdentity {
 }
 
 export function canAccessCentre(actor: ActorIdentity, targetCentreId: string): boolean {
-  if (actor.role === "ADMIN") return true;
+  if (actor.role === "TRUSTEE") return true;
   if (actor.role === "CENTRE_OPERATOR") {
     return Boolean(actor.centreId && actor.centreId === targetCentreId);
   }
@@ -71,7 +75,7 @@ export function canAccessQuestion(
     if (options.mutate && options.isFrozen) return false;
     return true;
   }
-  if (!options.mutate && (actor.role === "ADMIN" || actor.role === "INVESTIGATOR")) {
+  if (!options.mutate && (actor.role === "TRUSTEE" || actor.role === "INVESTIGATOR")) {
     return true;
   }
   return false;

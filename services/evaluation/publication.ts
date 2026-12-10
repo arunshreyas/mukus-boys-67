@@ -65,7 +65,7 @@ export async function publishExamResults(params: {
   await recordAuditEvent({
     requestId,
     actorId: params.actorId,
-    actorRole: "ADMIN",
+    actorRole: "TRUSTEE",
     action: "EXAM_RESULTS_PUBLISHED",
     resourceType: "ResultPublication",
     resourceId: publication.id,
@@ -127,7 +127,7 @@ export async function correctExamResult(params: {
   await recordAuditEvent({
     requestId,
     actorId: params.actorId,
-    actorRole: "ADMIN",
+    actorRole: "TRUSTEE",
     action: "EXAM_RESULT_CORRECTED",
     resourceType: "ExamResult",
     resourceId: updated.id,

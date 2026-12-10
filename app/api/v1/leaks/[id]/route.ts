@@ -14,7 +14,7 @@ export async function GET(
   const { id } = await context.params;
 
   try {
-    const actor = await requireAnyRole(["INVESTIGATOR", "ADMIN"]);
+    const actor = await requireAnyRole(["INVESTIGATOR", "TRUSTEE"]);
 
     const leakCase = await prisma.leakCase.findUnique({
       where: { id },

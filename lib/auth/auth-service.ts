@@ -37,7 +37,14 @@ export function assertActiveIdentity(user: ActorIdentity | null, clerkUserId: st
     throw new AuthError(403, "ACCOUNT_DISABLED", "Account is disabled");
   }
   if (user.status === "PENDING") {
-    throw new AuthError(403, "ACCOUNT_PENDING", "Account is pending administrator activation");
+    throw new AuthError(403, "ACCOUNT_PENDING", "Account is pending trustee activation");
+  }
+  if (user.role === "ADMIN") {
+    throw new AuthError(
+      403,
+      "LEGACY_ADMIN_RETIRED",
+      "Standalone ADMIN role has been retired; examination governance belongs to the five TRUSTEE accounts"
+    );
   }
   return user;
 }

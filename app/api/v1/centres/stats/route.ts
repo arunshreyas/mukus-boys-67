@@ -8,7 +8,7 @@ import { getConnectivityStats } from "@/services/centres/connectivity";
 export async function GET() {
   const requestId = crypto.randomUUID();
   try {
-    const actor = await requireAnyRole(["ADMIN", "TRUSTEE", "INVESTIGATOR"]);
+    const actor = await requireAnyRole(["TRUSTEE", "INVESTIGATOR"]);
     const stats = await getConnectivityStats();
 
     await recordAuditEvent({

@@ -10,7 +10,7 @@ export async function GET(
 ) {
   const requestId = crypto.randomUUID();
   try {
-    await requireAnyRole(["ADMIN", "TRUSTEE", "INVESTIGATOR"]);
+    await requireAnyRole(["TRUSTEE", "INVESTIGATOR"]);
     const { id } = await context.params;
 
     const exam = await prisma.exam.findUnique({

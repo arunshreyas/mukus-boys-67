@@ -11,7 +11,6 @@ export async function GET(req: NextRequest) {
   const telemetry = startRequestTelemetry(req, requestId);
   try {
     const actor = await requireAnyRole([
-      "ADMIN",
       "TRUSTEE",
       "CENTRE_OPERATOR",
       "INVESTIGATOR",

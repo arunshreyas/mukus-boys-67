@@ -18,9 +18,9 @@ export async function POST(
   const requestId = crypto.randomUUID();
   try {
     const actor = await requireActiveUser();
-    if (actor.role !== "ADMIN") {
+    if (actor.role !== "TRUSTEE") {
       return NextResponse.json(
-        { error: { code: "FORBIDDEN", message: "Only ADMIN can revoke centre credentials", requestId } },
+        { error: { code: "FORBIDDEN", message: "Only TRUSTEE can revoke centre credentials", requestId } },
         { status: 403 }
       );
     }

@@ -11,7 +11,7 @@ export async function GET(
 ) {
   const requestId = crypto.randomUUID();
   try {
-    const actor = await requireAnyRole(["ADMIN", "CENTRE_OPERATOR"]);
+    const actor = await requireAnyRole(["TRUSTEE", "CENTRE_OPERATOR"]);
     const { id, paperId } = await context.params;
 
     const paper = await prisma.paper.findFirst({

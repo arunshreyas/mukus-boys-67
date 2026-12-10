@@ -14,7 +14,7 @@ export async function GET(
   const { id: examId } = await context.params;
 
   try {
-    const actor = await requireRole("ADMIN");
+    const actor = await requireRole("TRUSTEE");
     const exam = await prisma.exam.findUnique({
       where: { id: examId },
       select: {

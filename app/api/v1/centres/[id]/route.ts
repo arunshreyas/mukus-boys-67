@@ -11,7 +11,7 @@ export async function GET(
 ) {
   const requestId = crypto.randomUUID();
   try {
-    const actor = await requireAnyRole(["ADMIN", "INVESTIGATOR", "CENTRE_OPERATOR"]);
+    const actor = await requireAnyRole(["TRUSTEE", "INVESTIGATOR", "CENTRE_OPERATOR"]);
     const { id } = await context.params;
 
     if (actor.role === "CENTRE_OPERATOR") {

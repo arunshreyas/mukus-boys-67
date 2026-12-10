@@ -21,7 +21,7 @@ export async function POST(req: NextRequest) {
       return apiError(403, "SIMULATION_DISABLED_IN_PRODUCTION", "Simulation is restricted to development environments", requestId);
     }
 
-    const actor = await requireRole("ADMIN");
+    const actor = await requireRole("TRUSTEE");
     const body = await req.json().catch(() => ({}));
     const parsed = simulateSchema.safeParse(body);
     if (!parsed.success) {

@@ -28,6 +28,14 @@ export async function POST(
     if (!target) {
       return apiError(404, "NOT_FOUND", "User not found", requestId);
     }
+    if (target.role === "TRUSTEE" || target.role === "ADMIN") {
+      return apiError(
+        403,
+        "TRUSTEE_GOVERNANCE_PROTECTED",
+        "Voting TRUSTEE identities can only be linked via infrastructure bootstrap",
+        requestId
+      );
+    }
 
     const existingClerk = await prisma.user.findUnique({
       where: { clerkId: parsed.data.clerkId },

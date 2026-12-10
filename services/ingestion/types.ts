@@ -79,7 +79,6 @@ export interface DecryptedAnswerKeyPayload {
 }
 
 export type Role =
-  | "ADMIN"
   | "SETTER"
   | "TRUSTEE"
   | "CENTRE_OPERATOR"

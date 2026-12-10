@@ -15,7 +15,6 @@ export async function GET(
     const actor = await requireActiveUser();
     if (
       actor.role !== "TRUSTEE" &&
-      actor.role !== "ADMIN" &&
       actor.role !== "CENTRE_OPERATOR"
     ) {
       return NextResponse.json(

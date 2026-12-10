@@ -16,7 +16,7 @@ export async function POST(req: NextRequest) {
     if (cronSecret && authHeader === `Bearer ${cronSecret}`) {
       // Authorised via CRON_SECRET
     } else {
-      const actor = await requireRole("ADMIN");
+      const actor = await requireRole("TRUSTEE");
       actorId = actor.id;
       actorRole = actor.role;
     }

@@ -16,7 +16,6 @@ export async function GET(
   const requestId = crypto.randomUUID();
   try {
     const actor = await requireAnyRole([
-      "ADMIN",
       "TRUSTEE",
       "CENTRE_OPERATOR",
       "INVESTIGATOR",

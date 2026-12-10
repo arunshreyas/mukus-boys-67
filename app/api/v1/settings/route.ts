@@ -12,7 +12,7 @@ export async function GET(req: Request) {
   const telemetry = startRequestTelemetry(req, requestId);
 
   try {
-    const actor = await requireRole("ADMIN");
+    const actor = await requireRole("TRUSTEE");
 
     const sampleQuestion = await prisma.question.findFirst({
       orderBy: { createdAt: "desc" },

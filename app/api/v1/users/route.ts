@@ -109,6 +109,15 @@ export async function POST(req: NextRequest) {
     const data = parsed.data;
     const emailNorm = data.email.toLowerCase();
 
+    if ((data.role as string) === "TRUSTEE" || (data.role as string) === "ADMIN") {
+      return apiError(
+        403,
+        "TRUSTEE_GOVERNANCE_PROTECTED",
+        "Voting TRUSTEE identities and retired ADMIN accounts cannot be created via user management",
+        requestId
+      );
+    }
+
     if (data.role === "CENTRE_OPERATOR" && !data.centreId) {
       return apiError(422, "CENTRE_REQUIRED", "CENTRE_OPERATOR requires centreId", requestId);
     }

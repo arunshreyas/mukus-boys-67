@@ -11,7 +11,7 @@ export async function GET(req: Request) {
   const telemetry = startRequestTelemetry(req, requestId);
 
   try {
-    const actor = await requireAnyRole(["ADMIN", "INVESTIGATOR"]);
+    const actor = await requireAnyRole(["TRUSTEE", "INVESTIGATOR"]);
     const url = new URL(req.url);
     const page = Math.max(1, Number(url.searchParams.get("page") ?? "1") || 1);
     const pageSize = Math.min(100, Math.max(1, Number(url.searchParams.get("pageSize") ?? "25") || 25));

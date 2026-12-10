@@ -15,7 +15,7 @@ export async function GET(
 ) {
   const requestId = crypto.randomUUID();
   try {
-    await requireRole("ADMIN");
+    await requireRole("TRUSTEE");
     const { id: examId } = await context.params;
     const url = new URL(req.url);
     const page = Math.max(1, Number(url.searchParams.get("page") ?? "1"));
@@ -76,7 +76,7 @@ export async function POST(
 ) {
   const requestId = crypto.randomUUID();
   try {
-    const actor = await requireRole("ADMIN");
+    const actor = await requireRole("TRUSTEE");
     const { id: examId } = await context.params;
     const synced = await syncEnrollmentPapersForExam({
       examId,

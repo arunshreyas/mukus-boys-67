@@ -13,7 +13,7 @@ export async function POST(req: Request) {
       Boolean(cronSecret) && authHeader === `Bearer ${cronSecret}`;
 
     if (!isCronAuthorized) {
-      await requireRole("ADMIN");
+      await requireRole("TRUSTEE");
     }
 
     const result = await expireOverdueAttempts();

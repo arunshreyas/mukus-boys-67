@@ -19,7 +19,7 @@ export function ManagementShell({
   navItems,
   children,
 }: {
-  roleLabel: "ADMIN" | "SETTER" | "TRUSTEE" | "CENTRE_OPERATOR" | "INVESTIGATOR";
+  roleLabel: "SETTER" | "TRUSTEE" | "CENTRE_OPERATOR" | "INVESTIGATOR";
   actorName?: string;
   actorEmail?: string | null;
   navItems: readonly SidebarNavItem[];
@@ -66,23 +66,35 @@ export function ManagementShell({
         </div>
 
         <nav aria-label={`${roleLabel} sidebar`} className="space-y-1">
-          {navItems.map((item) => {
+          {navItems.map((item, idx) => {
+            const prevSection = idx > 0 ? navItems[idx - 1]?.section : undefined;
+            const showSection = Boolean(item.section && item.section !== prevSection);
             const active =
               pathname === item.href ||
               (item.href !== rootHref && pathname.startsWith(`${item.href}/`));
             return (
-              <Link
-                key={item.href}
-                href={item.href}
-                onClick={() => setMobileOpen(false)}
-                className={`flex items-center justify-between rounded-md px-3 py-2 text-[13px] leading-[18px] font-medium transition-colors ${
-                  active
-                    ? "bg-[#18181B] text-[#FAFAFA] border border-[#27272A]"
-                    : "text-[#A1A1AA] hover:text-[#FAFAFA] hover:bg-[#18181B]/60 border border-transparent"
-                }`}
-              >
-                <span>{item.label}</span>
-              </Link>
+              <React.Fragment key={item.href}>
+                {showSection && (
+                  <div
+                    className={`px-3 pb-1 font-mono text-[10px] uppercase tracking-[0.06em] text-[#71717A] ${
+                      idx === 0 ? "pt-0" : "pt-3"
+                    }`}
+                  >
+                    {item.section}
+                  </div>
+                )}
+                <Link
+                  href={item.href}
+                  onClick={() => setMobileOpen(false)}
+                  className={`flex items-center justify-between rounded-md px-3 py-2 text-[13px] leading-[18px] font-medium transition-colors ${
+                    active
+                      ? "bg-[#18181B] text-[#FAFAFA] border border-[#27272A]"
+                      : "text-[#A1A1AA] hover:text-[#FAFAFA] hover:bg-[#18181B]/60 border border-transparent"
+                  }`}
+                >
+                  <span>{item.label}</span>
+                </Link>
+              </React.Fragment>
             );
           })}
         </nav>

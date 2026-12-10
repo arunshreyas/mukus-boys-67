@@ -11,7 +11,7 @@ export async function GET(
 ) {
   const requestId = crypto.randomUUID();
   try {
-    const actor = await requireAnyRole(["ADMIN", "CENTRE_OPERATOR"]);
+    const actor = await requireAnyRole(["TRUSTEE", "CENTRE_OPERATOR"]);
     const { id } = await context.params;
 
     const page = Math.max(1, Number(req.nextUrl.searchParams.get("page") ?? "1") || 1);
