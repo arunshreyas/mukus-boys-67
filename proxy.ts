@@ -1,6 +1,18 @@
 import { clerkMiddleware } from '@clerk/nextjs/server';
 
-export default clerkMiddleware();
+const authenticate = clerkMiddleware();
+
+export default (async (request, event) => {
+  const response = await authenticate(request, event);
+  const rewrite = response?.headers.get('x-middleware-rewrite');
+  if (process.env.NODE_ENV === 'development' && rewrite === request.url) {
+    // Clerk uses a same-URL rewrite to carry its authenticated request headers.
+    // Continue routing locally so an HTTPS tunnel cannot turn it into an upstream request.
+    response?.headers.delete('x-middleware-rewrite');
+    response?.headers.set('x-middleware-next', '1');
+  }
+  return response;
+}) satisfies typeof authenticate;
 
 export const config = {
   matcher: [
