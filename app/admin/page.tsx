@@ -1,18 +1,14 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
-import { PortalShell } from "@/components/ui/PortalShell";
+import Link from "next/link";
 import {
-  ActionButton,
   EmptyState,
   FeedbackBanner,
-  FieldLabel,
   MetricTile,
   PageHeader,
   Panel,
-  SelectInput,
   StatusPill,
-  TextInput,
 } from "@/components/ui/Primitives";
 
 interface ExamRow {
@@ -22,8 +18,14 @@ interface ExamRow {
   status: string;
   releaseTime: string;
   startTime: string;
-  endTime: string;
-  questionCount: number;
+  requiredTrusteeApprovals: number;
+  _count?: {
+    papers: number;
+    examCentres: number;
+    encryptedPackages: number;
+    paperDistributions: number;
+    releaseApprovals: number;
+  };
 }
 
 interface CentreStats {
@@ -38,9 +40,19 @@ interface IncidentRow {
   incidentType: string;
   severity: string;
   status: string;
-  examId: string | null;
   description: string;
   detectedAt: string;
+}
+
+interface RequestLogRow {
+  id: string;
+  method: string;
+  endpoint: string;
+  statusCode: number;
+  durationMs: number;
+  outcome: string;
+  actorRole: string | null;
+  timestamp: string;
 }
 
 interface AuditRow {
@@ -48,42 +60,34 @@ interface AuditRow {
   action: string;
   resourceType: string;
   outcome: string;
-  reasonCode: string | null;
-  entryHash: string;
+  actorRole: string | null;
   timestamp: string;
 }
 
-const ADMIN_NAV = [
-  { href: "/admin", label: "Overview" },
-  { href: "/admin/question-bank", label: "Question Bank" },
-  { href: "/portal", label: "Portal Switcher" },
-] as const;
-
-export default function AdminPortalPage() {
+export default function AdminOverviewPage() {
   const [exams, setExams] = useState<ExamRow[]>([]);
   const [centreStats, setCentreStats] = useState<CentreStats | null>(null);
   const [incidents, setIncidents] = useState<IncidentRow[]>([]);
+  const [requests, setRequests] = useState<RequestLogRow[]>([]);
   const [auditLogs, setAuditLogs] = useState<AuditRow[]>([]);
-  const [feedback, setFeedback] = useState<{
-    tone: "success" | "error" | "info";
-    message: string;
-  } | null>(null);
-  const [busyId, setBusyId] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
-  const [newName, setNewName] = useState("");
-  const [newMode, setNewMode] = useState<"PHYSICAL" | "DIGITAL">("PHYSICAL");
-
-  const loadAll = useCallback(async () => {
+  const loadOverview = useCallback(async () => {
+    setLoading(true);
+    setError(null);
     try {
-      const [exRes, csRes, incRes, audRes] = await Promise.all([
-        fetch("/api/v1/exams?page=1&pageSize=20"),
+      const [exRes, csRes, incRes, reqRes, audRes] = await Promise.all([
+        fetch("/api/v1/exams"),
         fetch("/api/v1/centres/stats"),
-        fetch("/api/v1/incidents?page=1&pageSize=10"),
-        fetch("/api/v1/audit?page=1&pageSize=12"),
+        fetch("/api/v1/incidents?page=1&pageSize=6"),
+        fetch("/api/v1/request-logs?page=1&pageSize=6"),
+        fetch("/api/v1/audit?page=1&pageSize=6"),
       ]);
+
       if (exRes.ok) {
         const d = await exRes.json();
-        setExams(d.items ?? d.exams ?? []);
+        setExams(d.items ?? []);
       }
       if (csRes.ok) {
         const d = await csRes.json();
@@ -93,189 +97,135 @@ export default function AdminPortalPage() {
         const d = await incRes.json();
         setIncidents(d.items ?? []);
       }
+      if (reqRes.ok) {
+        const d = await reqRes.json();
+        setRequests(d.items ?? []);
+      }
       if (audRes.ok) {
         const d = await audRes.json();
         setAuditLogs(d.items ?? []);
       }
     } catch {
-      setFeedback({ tone: "error", message: "Failed to load admin telemetry." });
+      setError("Failed to load administrative telemetry.");
+    } finally {
+      setLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    const timer = setTimeout(() => {
-      void loadAll();
+    const t = setTimeout(() => {
+      void loadOverview();
     }, 0);
-    return () => clearTimeout(timer);
-  }, [loadAll]);
+    return () => clearTimeout(t);
+  }, [loadOverview]);
 
-  async function handleCreateExam(e: React.FormEvent) {
-    e.preventDefault();
-    setFeedback(null);
-    const now = Date.now();
-    const payload = {
-      name: newName.trim() || `Secured Cycle (${new Date().toISOString().slice(0, 10)})`,
-      deliveryMode: newMode,
-      releaseTime: new Date(now + 4 * 3600 * 1000).toISOString(),
-      startTime: new Date(now + 4.5 * 3600 * 1000).toISOString(),
-      endTime: new Date(now + 7.5 * 3600 * 1000).toISOString(),
-      durationMinutes: 180,
-    };
-    const res = await fetch("/api/v1/exams", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
-    });
-    const data = await res.json().catch(() => null);
-    if (!res.ok) {
-      setFeedback({
-        tone: "error",
-        message: data?.error?.message ?? "Failed to create examination",
-      });
-      return;
-    }
-    setNewName("");
-    setFeedback({ tone: "success", message: `Created exam ${data?.exam?.id ?? ""}` });
-    loadAll();
-  }
-
-  async function runExamAction(
-    examId: string,
-    endpoint: string,
-    label: string
-  ) {
-    setBusyId(`${examId}:${endpoint}`);
-    setFeedback(null);
-    try {
-      const res = await fetch(`/api/v1/exams/${examId}/${endpoint}`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({}),
-      });
-      const data = await res.json().catch(() => null);
-      if (!res.ok) {
-        setFeedback({
-          tone: "error",
-          message: `${label} failed: ${data?.error?.message ?? res.status}`,
-        });
-      } else {
-        setFeedback({ tone: "success", message: `${label} completed.` });
-        await loadAll();
-      }
-    } finally {
-      setBusyId(null);
-    }
-  }
+  const scheduledCount = exams.filter((e) =>
+    ["DRAFT", "SCHEDULED", "GENERATING", "GENERATED", "VALIDATED"].includes(e.status)
+  ).length;
+  const activeCount = exams.filter((e) =>
+    ["FROZEN", "ENCRYPTED", "DISTRIBUTED", "RELEASED", "IN_PROGRESS"].includes(e.status)
+  ).length;
+  const openIncidentsCount = incidents.filter((i) => i.status === "OPEN").length;
 
   return (
-    <PortalShell roleLabel="ADMIN" navItems={ADMIN_NAV}>
-      <div className="space-y-8">
-        <PageHeader
-          badge="Institutional governance"
-          title="Examination operations & lifecycle"
-          description="Schedule examination cycles, monitor 500-centre generation and fairness verification, oversee encrypted distribution, and audit security incidents."
+    <div className="space-y-8">
+      <PageHeader
+        badge="Control centre"
+        title="Administrative overview"
+        description="Live operational state across examination scheduling, 500-centre generation & fairness validation, encrypted distribution, trustee thresholds, and API security telemetry."
+        actions={
+          <div className="flex flex-wrap gap-2">
+            <Link
+              href="/admin/exams"
+              className="rounded-md bg-[#FAFAFA] px-4 py-2 text-[13px] font-medium text-[#09090B] hover:opacity-90"
+            >
+              Schedule examination
+            </Link>
+            <Link
+              href="/admin/release"
+              className="rounded-md border border-[#27272A] bg-[#18181B] px-4 py-2 text-[13px] font-medium text-[#FAFAFA] hover:bg-[#1F1F23]"
+            >
+              Release readiness
+            </Link>
+          </div>
+        }
+      />
+
+      {error && <FeedbackBanner tone="error" message={error} />}
+
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <MetricTile
+          label="Scheduled & Pre-Freeze"
+          value={loading ? "—" : scheduledCount}
+          hint={`${exams.length} total examinations`}
         />
+        <MetricTile
+          label="Active & Released"
+          value={loading ? "—" : activeCount}
+          hint="Frozen through released"
+        />
+        <MetricTile
+          label="Centres Status"
+          value={centreStats ? centreStats.total : "—"}
+          hint={
+            centreStats
+              ? `${centreStats.online} online · ${centreStats.offline} offline`
+              : "Loading telemetry"
+          }
+        />
+        <MetricTile
+          label="Open Incidents"
+          value={loading ? "—" : openIncidentsCount}
+          hint={`${requests.length} recent API requests`}
+        />
+      </div>
 
-        {feedback && <FeedbackBanner tone={feedback.tone} message={feedback.message} />}
-
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-          <MetricTile
-            label="Examinations"
-            value={exams.length}
-            hint="Configured cycles"
-          />
-          <MetricTile
-            label="Registered Centres"
-            value={centreStats?.total ?? 500}
-            hint={
-              centreStats
-                ? `${centreStats.online} online / ${centreStats.offline} offline`
-                : "Telemetry"
-            }
-          />
-          <MetricTile
-            label="Security Incidents"
-            value={incidents.length}
-            hint="Recent flagged events"
-          />
-          <MetricTile
-            label="Audit Trail"
-            value={auditLogs.length}
-            hint="Latest hash-chained entries"
-          />
-        </div>
-
-        <Panel
-          title="Create & schedule examination"
-          subtitle="Defaults to a +4h release window so pre-generation and 500-centre encrypted distribution complete ahead of time."
-        >
-          <form
-            onSubmit={handleCreateExam}
-            className="grid grid-cols-1 md:grid-cols-[1fr_200px_auto] gap-3 items-end"
+      <Panel
+        title="Examination pipeline & trustee progress"
+        subtitle="Real backend counts for generated papers, encrypted packages, distribution, and 3-of-5 trustee approvals."
+        rightSlot={
+          <Link
+            href="/admin/exams"
+            className="font-mono text-[12px] text-[#A1A1AA] hover:text-[#FAFAFA]"
           >
-            <div>
-              <FieldLabel htmlFor="exam-name">Examination name</FieldLabel>
-              <TextInput
-                id="exam-name"
-                value={newName}
-                onChange={(e) => setNewName(e.target.value)}
-                placeholder="National Assessment Cycle 2026"
-              />
-            </div>
-            <div>
-              <FieldLabel htmlFor="exam-mode">Delivery mode</FieldLabel>
-              <SelectInput
-                id="exam-mode"
-                value={newMode}
-                onChange={(e) =>
-                  setNewMode(e.target.value as "PHYSICAL" | "DIGITAL")
-                }
-              >
-                <option value="PHYSICAL">PHYSICAL</option>
-                <option value="DIGITAL">DIGITAL</option>
-              </SelectInput>
-            </div>
-            <ActionButton type="submit" variant="primary">
-              Create examination
-            </ActionButton>
-          </form>
-        </Panel>
-
-        <Panel
-          title="Examination lifecycle matrix"
-          subtitle="State transitions strictly enforce generation, independent IRT fairness validation, Ed25519 freezing, and Phase 3 encryption."
-        >
-          {exams.length === 0 ? (
-            <EmptyState
-              title="No examinations configured"
-              description="Create an examination above or sign in as an active administrator."
-            />
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse text-[13px]">
-                <thead>
-                  <tr className="border-b border-[#27272A] text-[#71717A] font-mono text-[11px] uppercase">
-                    <th className="py-2.5 pr-4">Examination</th>
-                    <th className="py-2.5 pr-4">Mode</th>
-                    <th className="py-2.5 pr-4">Status</th>
-                    <th className="py-2.5 pr-4">Release (UTC)</th>
-                    <th className="py-2.5 text-right">Workflow actions</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[#27272A]">
-                  {exams.map((ex) => (
+            Manage all &rarr;
+          </Link>
+        }
+      >
+        {exams.length === 0 ? (
+          <EmptyState
+            title="No examinations created yet"
+            description="Create and schedule a new examination cycle in Examinations."
+          />
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse text-[13px]">
+              <thead>
+                <tr className="border-b border-[#27272A] font-mono text-[11px] uppercase text-[#71717A]">
+                  <th className="py-2.5 pr-4">Examination</th>
+                  <th className="py-2.5 pr-4">Lifecycle</th>
+                  <th className="py-2.5 pr-4">Papers</th>
+                  <th className="py-2.5 pr-4">Packages</th>
+                  <th className="py-2.5 pr-4">Approvals</th>
+                  <th className="py-2.5 text-right">Inspect</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#27272A]">
+                {exams.slice(0, 8).map((ex) => {
+                  const approvals = ex._count?.releaseApprovals ?? 0;
+                  const reqApp = ex.requiredTrusteeApprovals;
+                  return (
                     <tr key={ex.id}>
                       <td className="py-3 pr-4">
                         <div className="font-medium text-[#FAFAFA]">{ex.name}</div>
-                        <div className="font-mono text-[11px] text-[#71717A]">{ex.id}</div>
-                      </td>
-                      <td className="py-3 pr-4 font-mono text-[12px] text-[#A1A1AA]">
-                        {ex.deliveryMode}
+                        <div className="font-mono text-[11px] text-[#71717A]">
+                          {ex.deliveryMode} · Release {ex.releaseTime.slice(0, 16).replace("T", " ")} UTC
+                        </div>
                       </td>
                       <td className="py-3 pr-4">
                         <StatusPill
                           tone={
-                            ex.status === "RELEASED" || ex.status === "FROZEN"
+                            ["FROZEN", "ENCRYPTED", "DISTRIBUTED", "RELEASED"].includes(ex.status)
                               ? "success"
                               : ex.status === "FAILED" || ex.status === "CANCELLED"
                               ? "danger"
@@ -285,146 +235,139 @@ export default function AdminPortalPage() {
                         />
                       </td>
                       <td className="py-3 pr-4 font-mono text-[12px] text-[#A1A1AA]">
-                        {ex.releaseTime.slice(0, 16).replace("T", " ")}
+                        {ex._count?.papers ?? 0} / 500
                       </td>
-                      <td className="py-3 text-right">
-                        <div className="inline-flex flex-wrap justify-end gap-1.5">
-                          {(ex.status === "DRAFT" || ex.status === "SCHEDULED") && (
-                            <ActionButton
-                              variant="secondary"
-                              disabled={busyId !== null}
-                              onClick={() => runExamAction(ex.id, "generate", "Generate 500 papers")}
-                              className="px-2.5 py-1 text-[12px]"
-                            >
-                              Generate
-                            </ActionButton>
-                          )}
-                          {ex.status === "GENERATED" && (
-                            <ActionButton
-                              variant="secondary"
-                              disabled={busyId !== null}
-                              onClick={() => runExamAction(ex.id, "validate", "Validate fairness")}
-                              className="px-2.5 py-1 text-[12px]"
-                            >
-                              Validate
-                            </ActionButton>
-                          )}
-                          {ex.status === "VALIDATED" && (
-                            <ActionButton
-                              variant="secondary"
-                              disabled={busyId !== null}
-                              onClick={() => runExamAction(ex.id, "freeze", "Freeze & sign")}
-                              className="px-2.5 py-1 text-[12px]"
-                            >
-                              Freeze
-                            </ActionButton>
-                          )}
-                          {ex.status === "FROZEN" && (
-                            <ActionButton
-                              variant="secondary"
-                              disabled={busyId !== null}
-                              onClick={() => runExamAction(ex.id, "encrypt", "Encrypt 500 papers")}
-                              className="px-2.5 py-1 text-[12px]"
-                            >
-                              Encrypt
-                            </ActionButton>
-                          )}
-                          {ex.status === "ENCRYPTED" && (
-                            <ActionButton
-                              variant="secondary"
-                              disabled={busyId !== null}
-                              onClick={() => runExamAction(ex.id, "distribute", "Distribute")}
-                              className="px-2.5 py-1 text-[12px]"
-                            >
-                              Distribute
-                            </ActionButton>
-                          )}
-                          {(ex.status === "RELEASED" || ex.status === "IN_PROGRESS" || ex.status === "CLOSED") && (
-                            <ActionButton
-                              variant="primary"
-                              disabled={busyId !== null}
-                              onClick={() => runExamAction(ex.id, "results/publish", "Publish results")}
-                              className="px-2.5 py-1 text-[12px]"
-                            >
-                              Publish results
-                            </ActionButton>
-                          )}
-                        </div>
+                      <td className="py-3 pr-4 font-mono text-[12px] text-[#A1A1AA]">
+                        {ex._count?.encryptedPackages ?? 0} / 500
+                      </td>
+                      <td className="py-3 pr-4 font-mono text-[12px] text-[#FAFAFA]">
+                        {approvals} / {reqApp}
+                      </td>
+                      <td className="py-3 text-right space-x-3 font-mono text-[12px]">
+                        <Link
+                          href={`/admin/generation?examId=${ex.id}`}
+                          className="text-[#A1A1AA] hover:text-[#FAFAFA]"
+                        >
+                          Generation
+                        </Link>
+                        <Link
+                          href={`/admin/release?examId=${ex.id}`}
+                          className="text-[#FAFAFA] hover:underline"
+                        >
+                          Release
+                        </Link>
                       </td>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Panel>
+
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        <Panel
+          title="Recent API requests"
+          rightSlot={
+            <Link href="/admin/request-logs" className="font-mono text-[11px] text-[#A1A1AA] hover:text-[#FAFAFA]">
+              View all &rarr;
+            </Link>
+          }
+        >
+          {requests.length === 0 ? (
+            <EmptyState title="No API requests recorded" description="API traffic telemetry appears here." />
+          ) : (
+            <div className="space-y-2">
+              {requests.map((r) => (
+                <div
+                  key={r.id}
+                  className="rounded border border-[#27272A] bg-[#09090B] px-3 py-2 flex items-center justify-between gap-2 text-[12px]"
+                >
+                  <div className="min-w-0">
+                    <div className="font-mono text-[#FAFAFA] truncate">
+                      {r.method} {r.endpoint}
+                    </div>
+                    <div className="font-mono text-[11px] text-[#71717A]">
+                      {r.statusCode} · {r.durationMs}ms · {r.actorRole ?? "ANON"}
+                    </div>
+                  </div>
+                  <StatusPill
+                    tone={r.statusCode < 400 ? "success" : "danger"}
+                    label={String(r.statusCode)}
+                  />
+                </div>
+              ))}
             </div>
           )}
         </Panel>
 
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-          <Panel
-            title="Security incidents"
-            subtitle="Premature release denials, invalid packages, and commitment anomalies."
-          >
-            {incidents.length === 0 ? (
-              <EmptyState
-                title="No incidents logged"
-                description="Security events requiring review will appear here."
-              />
-            ) : (
-              <div className="space-y-2.5">
-                {incidents.map((inc) => (
-                  <div
-                    key={inc.id}
-                    className="rounded-md border border-[#27272A] bg-[#09090B] p-3 flex flex-col gap-1.5"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-mono text-[12px] text-[#FAFAFA]">
-                        {inc.incidentType}
-                      </span>
-                      <StatusPill
-                        tone={inc.severity === "CRITICAL" || inc.severity === "HIGH" ? "danger" : "warning"}
-                        label={`${inc.severity} · ${inc.status}`}
-                      />
+        <Panel
+          title="Recent audit events"
+          rightSlot={
+            <Link href="/admin/audit-logs" className="font-mono text-[11px] text-[#A1A1AA] hover:text-[#FAFAFA]">
+              View chain &rarr;
+            </Link>
+          }
+        >
+          {auditLogs.length === 0 ? (
+            <EmptyState title="No audit events" description="Domain decisions appear here." />
+          ) : (
+            <div className="space-y-2">
+              {auditLogs.map((a) => (
+                <div
+                  key={a.id}
+                  className="rounded border border-[#27272A] bg-[#09090B] px-3 py-2 flex items-center justify-between gap-2 text-[12px]"
+                >
+                  <div className="min-w-0">
+                    <div className="font-mono text-[#FAFAFA] truncate">{a.action}</div>
+                    <div className="font-mono text-[11px] text-[#71717A]">
+                      {a.resourceType} · {a.actorRole ?? "SYSTEM"}
                     </div>
-                    <p className="text-[12px] text-[#A1A1AA]">{inc.description}</p>
                   </div>
-                ))}
-              </div>
-            )}
-          </Panel>
+                  <StatusPill
+                    tone={a.outcome === "ALLOWED" ? "success" : "danger"}
+                    label={a.outcome}
+                  />
+                </div>
+              ))}
+            </div>
+          )}
+        </Panel>
 
-          <Panel
-            title="Hash-chained audit log"
-            subtitle="Append-only operational decisions without secrets or plaintext content."
-          >
-            {auditLogs.length === 0 ? (
-              <EmptyState
-                title="No audit events loaded"
-                description="Sign in as ADMIN or trigger an operation to view entries."
-              />
-            ) : (
-              <div className="space-y-2">
-                {auditLogs.map((log) => (
-                  <div
-                    key={log.id}
-                    className="rounded-md border border-[#27272A] bg-[#09090B] px-3 py-2 flex items-center justify-between gap-3 text-[12px]"
-                  >
-                    <div className="min-w-0">
-                      <div className="font-mono text-[#FAFAFA] truncate">{log.action}</div>
-                      <div className="font-mono text-[11px] text-[#71717A] truncate">
-                        {log.resourceType} · {log.entryHash.slice(0, 14)}…
-                      </div>
-                    </div>
+        <Panel
+          title="Security incidents"
+          rightSlot={
+            <Link href="/admin/incidents" className="font-mono text-[11px] text-[#A1A1AA] hover:text-[#FAFAFA]">
+              Triage &rarr;
+            </Link>
+          }
+        >
+          {incidents.length === 0 ? (
+            <EmptyState title="No incidents flagged" description="Anomalies and denials appear here." />
+          ) : (
+            <div className="space-y-2">
+              {incidents.map((inc) => (
+                <div
+                  key={inc.id}
+                  className="rounded border border-[#27272A] bg-[#09090B] px-3 py-2 space-y-1 text-[12px]"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-mono text-[#FAFAFA] truncate">{inc.incidentType}</span>
                     <StatusPill
-                      tone={log.outcome === "ALLOWED" ? "success" : "danger"}
-                      label={log.outcome}
+                      tone={inc.severity === "CRITICAL" || inc.severity === "HIGH" ? "danger" : "warning"}
+                      label={inc.severity}
                     />
                   </div>
-                ))}
-              </div>
-            )}
-          </Panel>
-        </div>
+                  <div className="text-[11px] text-[#A1A1AA] line-clamp-2">
+                    {inc.description}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </Panel>
       </div>
-    </PortalShell>
+    </div>
   );
 }

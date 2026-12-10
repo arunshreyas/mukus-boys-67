@@ -10,7 +10,6 @@ import {
   Search,
   Users,
 } from "lucide-react";
-import { PortalShell } from "@/components/ui/PortalShell";
 import { PageHeader } from "@/components/ui/Primitives";
 import { QuestionPreview } from "@/components/questions/QuestionPreview";
 import {
@@ -139,15 +138,7 @@ export function QuestionBankDashboard() {
   const shortage = stats ? Math.max(0, stats.targetTotal - stats.totalQuestions) : 0;
 
   return (
-    <PortalShell
-      roleLabel="ADMIN · QUESTION BANK"
-      navItems={[
-        { href: "/admin", label: "Overview" },
-        { href: "/admin/question-bank", label: "Question Bank" },
-        { href: "/portal", label: "Portal Switcher" },
-      ]}
-    >
-      <div className="space-y-6">
+    <div className="space-y-6">
         <PageHeader
           badge="Operational metadata"
           title="Encrypted question bank & ingestion telemetry"
@@ -420,7 +411,6 @@ export function QuestionBankDashboard() {
             />
           )}
         </section>
-      </div>
-    </PortalShell>
+    </div>
   );
 }
