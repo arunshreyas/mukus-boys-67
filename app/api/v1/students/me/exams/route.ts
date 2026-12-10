@@ -1,21 +1,11 @@
 import crypto from "node:crypto";
-import { NextResponse } from "next/server";
-import { requireRole } from "@/lib/auth/auth-service";
-import { handleApiError } from "@/lib/validation/api";
-import { listStudentEnrolledExams } from "@/services/students/discovery";
+import { apiError } from "@/lib/validation/api";
 
-export async function GET(req: Request) {
-  const requestId = crypto.randomUUID();
-  try {
-    const actor = await requireRole("STUDENT");
-    const url = new URL(req.url);
-    const rawFilter = url.searchParams.get("filter") ?? "all";
-    const filter =
-      rawFilter === "upcoming" || rawFilter === "history" ? rawFilter : "all";
-
-    const enrollments = await listStudentEnrolledExams(actor.id, filter);
-    return NextResponse.json({ enrollments, requestId });
-  } catch (err) {
-    return handleApiError(err, requestId);
-  }
+export async function GET() {
+  return apiError(
+    403,
+    "PUBLIC_STUDENT_PORTAL_RETIRED",
+    "Student dashboard exam lists are retired. Candidates check in at their assigned centre workstation.",
+    crypto.randomUUID()
+  );
 }

@@ -3,10 +3,6 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db/prisma";
 import { requireRole } from "@/lib/auth/auth-service";
 import { handleApiError } from "@/lib/validation/api";
-import {
-  AllocationError,
-  syncEnrollmentPapersForExam,
-} from "@/services/students/allocation";
 import { getExamPhysicalCountsSummary } from "@/services/students/physical-counts";
 
 export async function GET(
@@ -70,27 +66,15 @@ export async function GET(
   }
 }
 
-export async function POST(
-  _req: Request,
-  context: { params: Promise<{ id: string }> }
-) {
-  const requestId = crypto.randomUUID();
-  try {
-    const actor = await requireRole("TRUSTEE");
-    const { id: examId } = await context.params;
-    const synced = await syncEnrollmentPapersForExam({
-      examId,
-      actorId: actor.id,
-      requestId,
-    });
-    return NextResponse.json({ ...synced, requestId });
-  } catch (err) {
-    if (err instanceof AllocationError) {
-      return NextResponse.json(
-        { error: { code: err.code, message: err.message, requestId } },
-        { status: err.status }
-      );
-    }
-    return handleApiError(err, requestId);
-  }
+export async function POST() {
+  return NextResponse.json(
+    {
+      error: {
+        code: "LEGACY_ENROLLMENT_RETIRED",
+        message: "Legacy ExamEnrollment paper allocation is retired. Use candidate roster import (/api/v1/exams/:id/candidates).",
+        requestId: crypto.randomUUID(),
+      },
+    },
+    { status: 403 }
+  );
 }

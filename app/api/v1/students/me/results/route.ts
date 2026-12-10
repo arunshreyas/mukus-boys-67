@@ -1,16 +1,11 @@
 import crypto from "node:crypto";
-import { NextResponse } from "next/server";
-import { requireRole } from "@/lib/auth/auth-service";
-import { handleApiError } from "@/lib/validation/api";
-import { listPublishedStudentResults } from "@/services/students/analytics";
+import { apiError } from "@/lib/validation/api";
 
 export async function GET() {
-  const requestId = crypto.randomUUID();
-  try {
-    const actor = await requireRole("STUDENT");
-    const results = await listPublishedStudentResults(actor.id);
-    return NextResponse.json({ results, requestId });
-  } catch (err) {
-    return handleApiError(err, requestId);
-  }
+  return apiError(
+    403,
+    "PUBLIC_STUDENT_PORTAL_RETIRED",
+    "Student Clerk result endpoints are retired. Use POST /api/v1/results/lookup with your Examination ID, Roll Number, and Roster Verification Code.",
+    crypto.randomUUID()
+  );
 }

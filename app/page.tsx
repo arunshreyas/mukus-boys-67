@@ -77,7 +77,7 @@ const AUDIENCES = [
   {
     title: "Candidates",
     description:
-      "Simple registration, verified enrolment, and a calm, distraction-free assessment experience.",
+      "Centre-assigned workstation check-in, verified identity, and a calm, distraction-free digital assessment experience.",
     Icon: GraduationCap,
   },
 ] as const;

@@ -8,7 +8,7 @@ const ReceiptSchema = z.object({
   packageId: z.string().min(1),
   channel: z.enum(["ONLINE_API", "OFFLINE_SMS_COMPACT"]),
   verifiedOffline: z.boolean(),
-  printedCopies: z.number().int().min(0).max(5000).optional(),
+  printedCopies: z.literal(0).optional(),
 });
 
 export async function POST(

@@ -145,7 +145,7 @@ function TrusteeResultsContent() {
       <PageHeader
         badge="Evaluation & Publication"
         title="Results management console"
-        description="Inspect digital auto-evaluated attempts and verified centre physical CSV batches before explicitly publishing student results."
+        description="Inspect centrally evaluated workstation attempts and historical records before explicitly publishing candidate results."
       />
 
       {feedback && <FeedbackBanner tone={feedback.tone} message={feedback.message} />}

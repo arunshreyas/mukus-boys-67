@@ -475,7 +475,7 @@ export default function TrusteeExamDetailPage() {
         <MetricTile
           label="Centre Acknowledgements"
           value={readiness?.acknowledgementsCount ?? 0}
-          hint="Verified unlock / print receipts"
+          hint="Verified unlock receipts"
         />
         <MetricTile
           label="Workstations & Seats"
