@@ -14,6 +14,7 @@
     "bank:fill-synthetic": "tsx scripts/fill-synthetic-bank.ts",
     "db:validate": "tsx scripts/db-validate.ts",
     "users:provision": "tsx scripts/provision-users.ts",
+    "admin:create": "tsx scripts/create-admin.ts",
     "exam:demo": "tsx scripts/demo-generate-exam.ts",
     "centres:simulate": "tsx scripts/centres-simulate.ts",
     "centres:validate": "tsx scripts/centres-validate.ts",

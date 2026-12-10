@@ -1,4 +1,4 @@
-import { auth } from "@clerk/nextjs/server";
+import { auth, currentUser } from "@clerk/nextjs/server";
 import type { UserRole } from "@/app/generated/prisma/client";
 import { prisma } from "@/lib/db/prisma";
 import {
@@ -60,10 +60,66 @@ export async function resolveUserByClerkId(clerkUserId: string): Promise<ActorId
   return user;
 }
 
+export async function provisionDefaultStudentFromClerk(
+  clerkUserId: string
+): Promise<ActorIdentity | null> {
+  const clerkUser = await currentUser();
+  if (!clerkUser || clerkUser.id !== clerkUserId) {
+    return null;
+  }
+
+  const email =
+    clerkUser.primaryEmailAddress?.emailAddress?.toLowerCase() ??
+    clerkUser.emailAddresses?.[0]?.emailAddress?.toLowerCase() ??
+    null;
+
+  // Never allow a public signup to claim or collide with an existing provisioned/privileged account
+  if (email) {
+    const emailOwner = await prisma.user.findUnique({ where: { email } });
+    if (emailOwner) {
+      throw new AuthError(
+        403,
+        "EMAIL_RESERVED",
+        "This email belongs to an existing provisioned account; use your invitation link or contact an administrator"
+      );
+    }
+  }
+
+  const name =
+    [clerkUser.firstName, clerkUser.lastName].filter(Boolean).join(" ").trim() ||
+    email ||
+    "Student User";
+
+  return prisma.user.create({
+    data: {
+      clerkId: clerkUserId,
+      email,
+      name,
+      role: "STUDENT",
+      status: "ACTIVE",
+      isSynthetic: false,
+      identityLinked: true,
+    },
+    select: {
+      id: true,
+      clerkId: true,
+      email: true,
+      name: true,
+      role: true,
+      status: true,
+      centreId: true,
+      isSynthetic: true,
+      identityLinked: true,
+    },
+  });
+}
+
 export async function getCurrentUser(): Promise<ActorIdentity | null> {
   const { userId } = await auth();
   if (!userId) return null;
-  return resolveUserByClerkId(userId);
+  const existing = await resolveUserByClerkId(userId);
+  if (existing) return existing;
+  return provisionDefaultStudentFromClerk(userId);
 }
 
 export async function requireAuth(): Promise<ActorIdentity> {
@@ -71,7 +127,9 @@ export async function requireAuth(): Promise<ActorIdentity> {
   if (!userId) {
     throw new AuthError(401, "UNAUTHENTICATED", "Authentication required");
   }
-  const user = await resolveUserByClerkId(userId);
+  const user =
+    (await resolveUserByClerkId(userId)) ??
+    (await provisionDefaultStudentFromClerk(userId));
   return assertActiveIdentity(user, userId);
 }
 

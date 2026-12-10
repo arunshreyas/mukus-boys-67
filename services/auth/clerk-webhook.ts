@@ -73,19 +73,19 @@ export async function processClerkWebhookEvent(params: {
       // A normal public signup must NEVER claim or activate an existing provisioned/privileged identity
       action = "BLOCKED_PRIVILEGED_EMAIL_COLLISION";
     } else {
-      // Newly registered public Clerk users start as PENDING STUDENT (never privileged)
+      // Newly registered public Clerk users default to ACTIVE STUDENT (never privileged)
       await prisma.user.create({
         data: {
           clerkId: data.id,
           email,
           name,
           role: "STUDENT",
-          status: "PENDING",
+          status: "ACTIVE",
           isSynthetic: false,
           identityLinked: true,
         },
       });
-      action = "CREATED_PENDING_STUDENT";
+      action = "CREATED_DEFAULT_STUDENT";
     }
   } else if (eventType === "user.updated") {
     const email = extractPrimaryEmail(data);
