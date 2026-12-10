@@ -13,6 +13,7 @@
     "bank:validate": "tsx scripts/validate-bank.ts",
     "bank:fill-synthetic": "tsx scripts/fill-synthetic-bank.ts",
     "db:validate": "tsx scripts/db-validate.ts",
+    "users:provision": "tsx scripts/provision-users.ts",
     "test": "tsx --test tests/**/*.test.ts"
   },
   "dependencies": {

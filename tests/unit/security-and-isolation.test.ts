@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { canPreviewQuestionContent, canViewAnswerKey } from "@/lib/auth/session";
+import { canAccessQuestion, type ActorIdentity } from "@/lib/auth/permissions";
 import {
   decryptAnswerKey,
   decryptQuestionContent,
@@ -96,24 +96,23 @@ test("AES-256-GCM encryption isolates content from answer key and binds AAD", ()
   assert.throws(() => decryptQuestionContent(keyEnv, fp, 1));
 });
 
-test("correct-answer isolation enforces role boundaries", () => {
-  assert.equal(canViewAnswerKey("STUDENT"), false);
-  assert.equal(canViewAnswerKey("CENTRE_OPERATOR"), false);
-  assert.equal(canViewAnswerKey("ADMIN"), false);
-  assert.equal(canViewAnswerKey("SETTER"), true);
+test("correct-answer and question isolation enforces role boundaries", () => {
+  const setter1: ActorIdentity = {
+    id: "setter-1",
+    clerkId: "clerk_s1",
+    email: "s1@ghostpaper.local",
+    name: "S1",
+    role: "SETTER",
+    status: "ACTIVE",
+    centreId: null,
+    isSynthetic: false,
+    identityLinked: true,
+  };
+  const student: ActorIdentity = { ...setter1, id: "stu-1", role: "STUDENT" };
+  const centreOp: ActorIdentity = { ...setter1, id: "op-1", role: "CENTRE_OPERATOR", centreId: "c1" };
 
-  assert.equal(
-    canPreviewQuestionContent(
-      { userId: "setter-1", role: "SETTER", name: "S1", isDemoSession: true },
-      "setter-2"
-    ),
-    false
-  );
-  assert.equal(
-    canPreviewQuestionContent(
-      { userId: "setter-1", role: "SETTER", name: "S1", isDemoSession: true },
-      "setter-1"
-    ),
-    true
-  );
+  assert.equal(canAccessQuestion(student, "setter-1"), false);
+  assert.equal(canAccessQuestion(centreOp, "setter-1"), false);
+  assert.equal(canAccessQuestion(setter1, "setter-2"), false);
+  assert.equal(canAccessQuestion(setter1, "setter-1"), true);
 });

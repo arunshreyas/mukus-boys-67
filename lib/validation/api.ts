@@ -1,0 +1,65 @@
+import crypto from "node:crypto";
+import { NextResponse } from "next/server";
+import { z } from "zod";
+import { AuthError } from "@/lib/auth/auth-service";
+
+export const questionQuerySchema = z.object({
+  page: z.coerce.number().int().min(1).default(1),
+  pageSize: z.coerce.number().int().min(1).max(100).default(20),
+  topicCode: z.string().trim().max(32).optional(),
+  chapter: z.string().trim().max(120).optional(),
+  format: z.enum(["TEXT", "HTML", "MATHML", "IMAGE"]).optional(),
+  search: z.string().trim().max(120).optional(),
+});
+
+export const userListQuerySchema = z.object({
+  page: z.coerce.number().int().min(1).default(1),
+  pageSize: z.coerce.number().int().min(1).max(100).default(20),
+  role: z
+    .enum(["ADMIN", "SETTER", "TRUSTEE", "CENTRE_OPERATOR", "INVESTIGATOR", "STUDENT"])
+    .optional(),
+  status: z.enum(["PENDING", "ACTIVE", "SUSPENDED", "DISABLED"]).optional(),
+  search: z.string().trim().max(120).optional(),
+});
+
+export const createUserSchema = z.object({
+  email: z.string().trim().email().max(254),
+  name: z.string().trim().min(1).max(120),
+  role: z.enum([
+    "ADMIN",
+    "SETTER",
+    "TRUSTEE",
+    "CENTRE_OPERATOR",
+    "INVESTIGATOR",
+    "STUDENT",
+  ]),
+  centreId: z.string().trim().min(1).optional(),
+  clerkId: z.string().trim().min(1).max(128).optional(),
+  status: z.enum(["PENDING", "ACTIVE", "SUSPENDED", "DISABLED"]).default("ACTIVE"),
+  isSynthetic: z.boolean().default(false),
+});
+
+export const updateUserStatusSchema = z.object({
+  status: z.enum(["PENDING", "ACTIVE", "SUSPENDED", "DISABLED"]),
+});
+
+export const linkIdentitySchema = z.object({
+  clerkId: z.string().trim().min(1).max(128),
+});
+
+export function apiError(
+  status: number,
+  code: string,
+  message: string,
+  requestId: string = crypto.randomUUID()
+) {
+  return NextResponse.json({ error: { code, message, requestId } }, { status });
+}
+
+export function handleApiError(err: unknown, requestId: string) {
+  if (err instanceof AuthError) {
+    return apiError(err.status, err.code, err.message, requestId);
+  }
+  console.error(`[API:${requestId}] Unexpected error:`, err instanceof Error ? err.message : "unknown");
+  return apiError(500, "INTERNAL_ERROR", "Internal server error", requestId);
+}
