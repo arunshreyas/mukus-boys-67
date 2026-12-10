@@ -25,7 +25,7 @@ npm run trustee:bootstrap -- --email trustee.02@ghostpaper.local --clerk-id "$TR
 npm run trustee:bootstrap -- --email trustee.03@ghostpaper.local --clerk-id "$TRUSTEE_03_CLERK_ID"
 ```
 
-Link the two centre operator accounts under Trustee → User Provisioning if they need the central recovery console. A linked CTR-002 operator must have access to a separate connected device for manual GP1 relay. Put the exam and both LAN servers on HTTPS addresses trusted by the devices. For the LAN runtime set `CENTRE_RUNTIME_TLS_CERT_FILE` and `CENTRE_RUNTIME_TLS_KEY_FILE` on each centre host. If copying generated configuration between hosts, update the two PEM paths in each centre's environment file.
+Link the two centre operator accounts under Trustee → User Provisioning if they need the central recovery console. The supervised LAN operator uses the local operator credential. For the GP1 relay, use a separate connected device with the operator’s recovery access. Put the exam and both LAN servers on HTTPS addresses trusted by the devices. For the LAN runtime set `CENTRE_RUNTIME_TLS_CERT_FILE` and `CENTRE_RUNTIME_TLS_KEY_FILE` on each centre host. If copying generated configuration between hosts, update the two PEM paths in each centre's environment file.
 
 ## Start central services
 
@@ -58,10 +58,25 @@ The default paths isolate exam and centre state. Open each runtime's `/operator`
 
 1. Wait for the overview to show 500 encrypted packages and the two real verified downloads. Keep the other 498 centres at their actual status.
 2. Isolate CTR-002's **runtime host** from the central origin while retaining LAN access from the iPad. For a shared laptop use a separate VM or equivalent network isolation for CTR-002, or run it on a separate LAN host. Verify that the host cannot reach the central origin and that the iPad can still reach the LAN terminal. If only connectivity flags change, describe the exercise as simulated.
-3. Open the same overview from the MacBook and the two phones. Authenticate separately and approve the frozen commitment once per trustee. After quorum but before release time, use the connected operator's release recovery action to show that an early request is denied.
-4. At release time CTR-001 unlocks automatically. From a separate connected device signed in as CTR-002's operator, retrieve the GP1 token under **Offline release and package recovery**. Relay it privately to the iPad or centre operator and enter it in CTR-002's LAN operator console. This is a manual demonstration of an alternate channel.
+3. Open the same overview from the MacBook and the two phones. Authenticate separately and approve the frozen commitment once per trustee. After quorum but before release time, use the connected operator’s release recovery action or the relay command below to show that an early request is denied.
+4. At release time CTR-001 unlocks automatically. From a separate connected device signed in as CTR-002's operator, retrieve the GP1 token under **Offline release and package recovery**, or use the relay command below. Relay it privately to the iPad or centre operator and enter it in CTR-002's LAN operator console. This is a manual demonstration of an alternate channel.
 5. On each workstation, authenticate the registered device, then sign in using the candidate's roll number and full name. Wait for the start window. Answer, refresh, verify the saved response and countdown, then submit.
 6. Restore CTR-002's path to the central origin. At or after the deadline, both runtimes automatically send their final batches. Wait for two confirmed synchronisations and the evaluated results in the trustee overview. Publish, then verify both results through `/terminal/results`.
+
+### GP1 relay from the trusted central demo host
+
+When centre operators use local credentials only, run this on the connected MacBook that generated the isolated demo files. The CTR-002 credential scopes the request to CTR-002. Run before release for the rejection check and again at release time for private relay.
+
+```bash
+node --env-file=data/centre-runtime/demo/CTR-002.env --import tsx -e '
+  const { createCentreCentralClient } = require("./services/centre-runtime/central-sync.ts");
+  const [url, examId] = process.argv.slice(1);
+  const request = createCentreCentralClient(url, process.env.CENTRE_RUNTIME_AUTH_TOKEN);
+  request(`/api/v1/exams/${encodeURIComponent(examId)}/release`, { channel: "OFFLINE_SMS_COMPACT" })
+    .then(({ release }) => console.log(release.compactPayload))
+    .catch((error) => { console.error(error.message); process.exitCode = 1; });
+' "$CENTRAL_URL" "$EXAM_ID"
+```
 
 ## Verification and environment limits
 
