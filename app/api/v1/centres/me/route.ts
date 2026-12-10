@@ -24,7 +24,11 @@ export async function GET() {
         registeredLocation: true,
         publicKey: true,
         keyVersion: true,
-        lastHeartbeatAt: true,
+        lastHeartbeat: true,
+        connectivityStatus: true,
+        connectivitySource: true,
+        connectivityUpdatedAt: true,
+        offlineSince: true,
         status: true,
       },
     });

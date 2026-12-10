@@ -56,23 +56,40 @@ enum GenerationRunStatus {
   FAILED
 }
 
-model Centre {
-  id                 String    @id @default(cuid())
-  code               String    @unique
-  name               String
-  registeredLocation String
-  publicKey          String
-  keyVersion         Int       @default(1)
-  lastHeartbeatAt    DateTime?
-  status             String    @default("ACTIVE")
-  createdAt          DateTime  @default(now())
-  updatedAt          DateTime  @default(now()) @updatedAt
+enum ConnectivityStatus {
+  ONLINE
+  OFFLINE
+  UNKNOWN
+}
 
-  users              User[]
-  examCentres        ExamCentre[]
-  papers             Paper[]
+enum ConnectivitySource {
+  HEARTBEAT
+  SIMULATION
+}
+
+model Centre {
+  id                    String                     @id @default(cuid())
+  code                  String                     @unique
+  name                  String
+  registeredLocation    String
+  publicKey             String
+  keyVersion            Int                        @default(1)
+  lastHeartbeat         DateTime?
+  connectivityStatus    ConnectivityStatus         @default(UNKNOWN)
+  connectivitySource    ConnectivitySource?
+  connectivityUpdatedAt DateTime?
+  offlineSince          DateTime?
+  status                String                     @default("ACTIVE")
+  createdAt             DateTime                   @default(now())
+  updatedAt             DateTime                   @default(now()) @updatedAt
+
+  users                 User[]
+  examCentres           ExamCentre[]
+  papers                Paper[]
+  connectivitySnapshots ExamConnectivitySnapshot[]
 
   @@index([status])
+  @@index([connectivityStatus])
 }
 
 model User {
@@ -245,6 +262,7 @@ model Exam {
   papers                   Paper[]
   generationRuns           GenerationRun[]
   fairnessReports          FairnessReport[]
+  connectivitySnapshots    ExamConnectivitySnapshot[]
 
   @@index([status])
   @@index([createdBy])
@@ -333,4 +351,21 @@ model FairnessReport {
 
   @@unique([generationRunId, abilityLevel])
   @@index([examId])
+}
+
+model ExamConnectivitySnapshot {
+  id                 String              @id @default(cuid())
+  examId             String
+  centreId           String
+  connectivityStatus ConnectivityStatus
+  connectivitySource ConnectivitySource?
+  lastHeartbeat      DateTime?
+  snapshotSeed       String?
+  snapshotAt         DateTime            @default(now())
+
+  exam               Exam                @relation(fields: [examId], references: [id], onDelete: Cascade)
+  centre             Centre              @relation(fields: [centreId], references: [id], onDelete: Cascade)
+
+  @@index([examId, snapshotAt])
+  @@index([centreId])
 }
