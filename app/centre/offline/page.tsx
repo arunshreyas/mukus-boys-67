@@ -24,7 +24,9 @@ export default function OfflineCentreUnlockPage() {
   const [releasePayload, setReleasePayload] = useState("");
   const [pkg, setPkg] = useState<OfflinePackageRecord | null>(null);
   const [paper, setPaper] = useState<PlaintextExamPaperPayload | null>(null);
-  const [isOnline, setIsOnline] = useState(true);
+  const [isOnline, setIsOnline] = useState(() =>
+    typeof navigator !== "undefined" ? navigator.onLine : true
+  );
   const [readiness, setReadiness] = useState<{
     indexedDbAvailable: boolean;
     webCryptoAvailable: boolean;
@@ -37,7 +39,6 @@ export default function OfflineCentreUnlockPage() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   useEffect(() => {
-    setIsOnline(navigator.onLine);
     const onOnline = () => setIsOnline(true);
     const onOffline = () => setIsOnline(false);
     window.addEventListener("online", onOnline);
@@ -289,6 +290,7 @@ export default function OfflineCentreUnlockPage() {
             {paper.questions.map((q) => {
               const renderable: RenderableQuestion = {
                 id: q.id,
+                sourceId: null,
                 topicCode: q.topicCode,
                 topicName: q.topicCode,
                 subject: q.subject,
@@ -297,10 +299,6 @@ export default function OfflineCentreUnlockPage() {
                 difficulty: 0,
                 blocks: q.blocks,
                 options: q.options,
-                hasImages: q.hasImages,
-                hasMathML: q.hasMathML,
-                hasHtml: q.hasHtml,
-                version: q.version,
               };
               return (
                 <PrintableQuestion

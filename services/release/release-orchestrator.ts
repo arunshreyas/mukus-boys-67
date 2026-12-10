@@ -90,7 +90,7 @@ export async function authorizeCentreRelease(params: {
       examId: exam.id,
       centreId: params.centreId,
       actorId: params.actorId,
-      description: `Assignment commitment verification failed during release: ${commitment.reason}`,
+      description: `Assignment commitment verification failed during release: ${commitment.failures.join(", ")}`,
     });
     throw new ReleaseError(
       409,
