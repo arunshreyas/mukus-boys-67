@@ -15,6 +15,9 @@
     "db:validate": "tsx scripts/db-validate.ts",
     "users:provision": "tsx scripts/provision-users.ts",
     "exam:demo": "tsx scripts/demo-generate-exam.ts",
+    "centres:simulate": "tsx scripts/centres-simulate.ts",
+    "centres:validate": "tsx scripts/centres-validate.ts",
+    "centres:stats": "tsx scripts/centres-stats.ts",
     "test": "tsx --test tests/**/*.test.ts"
   },
   "dependencies": {
