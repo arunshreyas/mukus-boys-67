@@ -43,11 +43,20 @@ interface ReadinessResponse {
   status: string;
   blockers: string[];
   readyToRelease: boolean;
-  commitment: { verified: boolean; commitmentHash: string | null };
-  approvals: { count: number; required: number; items: Array<{ trustee: { name: string }; shareIndex: number }> };
-  distribution: Record<string, number>;
+  commitment: { commitmentHash: string; signingKeyId?: string } | null;
+  commitmentVerification?: {
+    verified: boolean;
+    hashMatches: boolean;
+    signatureValid: boolean;
+    failures: string[];
+  };
+  approvals: Array<{ trustee: { name: string }; shareIndex: number }>;
+  approvalCount: number;
+  requiredApprovals: number;
+  thresholdReached: boolean;
+  distributionCounts: Record<string, number>;
   tta: { status: string } | null;
-  connectivitySnapshot: { ONLINE: number; OFFLINE: number; UNKNOWN: number };
+  centreConnectivity: Record<string, number>;
 }
 
 interface FairnessRow {
@@ -182,7 +191,7 @@ export default function TrusteeExamDetailPage() {
   const canCastVote =
     !iHaveApproved &&
     ["ENCRYPTED", "DISTRIBUTED"].includes(exam.status) &&
-    Boolean(readiness?.commitment.commitmentHash);
+    Boolean(readiness?.commitment?.commitmentHash);
 
   return (
     <div className="space-y-8">
@@ -296,13 +305,13 @@ export default function TrusteeExamDetailPage() {
               Distribute to 500 centres
             </ActionButton>
           )}
-          {canCastVote && readiness?.commitment.commitmentHash && (
+          {canCastVote && readiness?.commitment?.commitmentHash && (
             <ActionButton
               variant="primary"
               disabled={busy}
               onClick={() =>
                 runPostAction(`/api/v1/exams/${exam.id}/approvals`, "Trustee quorum approval", {
-                  commitmentHash: readiness.commitment.commitmentHash,
+                  commitmentHash: readiness.commitment?.commitmentHash,
                 })
               }
             >
@@ -321,7 +330,7 @@ export default function TrusteeExamDetailPage() {
           )}
         </div>
 
-        {readiness && readiness.blockers.length > 0 && (
+        {readiness?.blockers && readiness.blockers.length > 0 && (
           <div className="mt-4 rounded-md border border-[#F59E0B]/30 bg-[#09090B] p-3.5 space-y-1.5">
             <div className="font-mono text-[11px] uppercase text-[#FCD34D]">
               Next gate prerequisites / active blockers
@@ -339,7 +348,7 @@ export default function TrusteeExamDetailPage() {
         <MetricTile
           label="Assigned Centres"
           value={`${exam._count.examCentres}/500`}
-          hint={`Snapshots: ${readiness?.connectivitySnapshot.ONLINE ?? 0} ON / ${readiness?.connectivitySnapshot.OFFLINE ?? 0} OFF`}
+          hint={`Connectivity: ${readiness?.centreConnectivity?.ONLINE ?? 0} ON / ${readiness?.centreConnectivity?.OFFLINE ?? 0} OFF`}
         />
         <MetricTile
           label="Generated Papers"
@@ -348,8 +357,8 @@ export default function TrusteeExamDetailPage() {
         />
         <MetricTile
           label="Trustee Quorum"
-          value={`${readiness?.approvals.count ?? 0}/${readiness?.approvals.required ?? exam.requiredTrusteeApprovals}`}
-          hint={readiness?.commitment.verified ? "Ed25519 manifest verified" : "Awaiting freeze commitment"}
+          value={`${readiness?.approvalCount ?? 0}/${readiness?.requiredApprovals ?? exam.requiredTrusteeApprovals}`}
+          hint={readiness?.commitmentVerification?.verified ? "Ed25519 manifest verified" : "Awaiting freeze commitment"}
         />
         <MetricTile
           label="Participation"
