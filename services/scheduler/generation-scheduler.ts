@@ -11,11 +11,20 @@ import { freezeAndSignExamCommitment } from "@/services/commitments/assignment-c
 import { encryptExamPapers } from "@/services/crypto/paper-package";
 import { prepareExamDistribution } from "@/services/distribution/distribution-service";
 
-export function computeDefaultScheduleTargets(releaseTime: Date) {
+export function getPreparationLeadTimes() {
   const demoSchedule = process.env.NODE_ENV !== "production" && process.env.EXAM_DEMO_SCHEDULE === "1";
   return {
-    generationStartAt: new Date(releaseTime.getTime() - (demoSchedule ? 5 * 60_000 : 3 * 3600_000)),
-    distributionDeadline: new Date(releaseTime.getTime() - (demoSchedule ? 60_000 : 30 * 60_000)),
+    demoSchedule,
+    generationMinutes: demoSchedule ? 5 : 180,
+    distributionMinutes: demoSchedule ? 1 : 30,
+  };
+}
+
+export function computeDefaultScheduleTargets(releaseTime: Date) {
+  const { generationMinutes, distributionMinutes } = getPreparationLeadTimes();
+  return {
+    generationStartAt: new Date(releaseTime.getTime() - generationMinutes * 60_000),
+    distributionDeadline: new Date(releaseTime.getTime() - distributionMinutes * 60_000),
   };
 }
 

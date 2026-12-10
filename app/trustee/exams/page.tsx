@@ -53,6 +53,7 @@ function toLocalDatetimeInput(date: Date): string {
 
 export default function TrusteeExamsPage() {
   const [exams, setExams] = useState<ExamDetail[]>([]);
+  const [preparation, setPreparation] = useState<{ demoSchedule: boolean; generationMinutes: number; distributionMinutes: number } | null>(null);
   const [viewMode, setViewMode] = useState<"list" | "calendar">("list");
   const [feedback, setFeedback] = useState<{ tone: "success" | "error"; message: string } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -76,6 +77,7 @@ export default function TrusteeExamsPage() {
     if (res.ok) {
       const d = await res.json();
       setExams(d.items ?? []);
+      setPreparation(d.preparation ?? null);
     }
   }, []);
 
@@ -208,6 +210,13 @@ export default function TrusteeExamsPage() {
               />
             </div>
           </div>
+
+          {preparation && (
+            <p className="text-sm text-zinc-400">
+              {preparation.demoSchedule ? "Demo schedule" : "Standard schedule"} · Preparation starts {preparation.generationMinutes} minutes before release.
+              {" "}Distribution is due {preparation.distributionMinutes} {preparation.distributionMinutes === 1 ? "minute" : "minutes"} before release.
+            </p>
+          )}
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
             <div>

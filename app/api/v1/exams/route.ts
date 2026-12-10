@@ -4,7 +4,7 @@ import { recordAuditEvent } from "@/lib/audit/audit-log";
 import { startRequestTelemetry } from "@/lib/audit/request-logger";
 import { requireAnyRole, requirePermission } from "@/lib/auth/auth-service";
 import { prisma } from "@/lib/db/prisma";
-import { computeDefaultScheduleTargets } from "@/services/scheduler/generation-scheduler";
+import { computeDefaultScheduleTargets, getPreparationLeadTimes } from "@/services/scheduler/generation-scheduler";
 import { apiError, createExamSchema, handleApiError } from "@/lib/validation/api";
 
 export async function GET(req: NextRequest) {
@@ -67,7 +67,7 @@ export async function GET(req: NextRequest) {
       outcome: "ALLOWED",
     });
 
-    return NextResponse.json({ items: exams });
+    return NextResponse.json({ items: exams, preparation: getPreparationLeadTimes() });
   } catch (err) {
     await telemetry.log({
       statusCode: err && typeof err === "object" && "status" in err ? Number(err.status) : 500,
@@ -122,8 +122,16 @@ export async function POST(req: NextRequest) {
     const defaults = computeDefaultScheduleTargets(releaseTime);
     const genTarget = generationStartAt ?? defaults.generationStartAt;
     const distTarget = distributionDeadline ?? defaults.distributionDeadline;
-    if (!(genTarget < distTarget && new Date() < distTarget && distTarget < releaseTime)) {
+    if (!(genTarget < distTarget && distTarget < releaseTime)) {
       return apiError(422, "INVALID_PREPARATION_WINDOW", "Preparation must precede the distribution deadline and authorised release", requestId);
+    }
+    if (new Date() >= distTarget) {
+      const { demoSchedule, distributionMinutes } = getPreparationLeadTimes();
+      const policy = demoSchedule ? "Demo scheduling" : "Standard scheduling";
+      const message = distributionDeadline
+        ? "Choose a distribution deadline in the future."
+        : `${policy} requires release more than ${distributionMinutes} ${distributionMinutes === 1 ? "minute" : "minutes"} from now. Move the release and start times later.`;
+      return apiError(422, "DISTRIBUTION_DEADLINE_PASSED", message, requestId);
     }
     const composedDescription = [
       parsed.data.description?.trim(),
