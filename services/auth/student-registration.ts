@@ -173,7 +173,7 @@ export async function updateStudentProfile(params: {
     where: { userId: params.studentUserId },
   });
   if (!existing) {
-    throw new AuthError(404, "PROFILE_NOT_FOUND", "Student profile not found");
+    throw new AuthError(403, "PROFILE_NOT_FOUND", "Student profile not found");
   }
 
   const nextFullName = params.fullName?.trim() || existing.fullName;
