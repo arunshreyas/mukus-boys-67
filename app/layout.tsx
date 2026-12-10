@@ -24,7 +24,12 @@ export default function RootLayout({
   children: React.ReactNode
 }>) {
   return (
-    <html lang="en" className={`${geistSans.variable} ${geistMono.variable} h-full antialiased dark`}>
+    // Some browsers add their own attributes to the document root before hydration.
+    <html
+      lang="en"
+      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased dark`}
+      suppressHydrationWarning={process.env.NODE_ENV === 'development'}
+    >
       <body className="min-h-full flex flex-col bg-[#09090B] text-[#FAFAFA]">
         <ClerkProvider
           appearance={{
