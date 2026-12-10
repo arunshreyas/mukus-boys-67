@@ -32,7 +32,7 @@ Link the two centre operator accounts under Trustee → User Provisioning if the
 From the repository root, in separate shells:
 
 ```bash
-node --env-file=data/centre-runtime/demo/central.env node_modules/next/dist/bin/next dev --hostname 0.0.0.0
+npm run dev -- --hostname 0.0.0.0
 npm run scheduler:run -- --watch
 ```
 
@@ -40,8 +40,8 @@ Use a supervised worker process on the central host for the duration of the demo
 
 ## Schedule and stage
 
-1. As Trustee 01 on the MacBook, open **Trustee → Examinations** and schedule the sitting. A practical demo is release 8 minutes from now, start 2 minutes after release, and a 15-minute duration. The development schedule queues preparation at release minus 5 minutes and targets distribution readiness at release minus 1 minute.
-2. Open the examination overview and import the sample roster for CTR-001 and CTR-002 before either runtime fetches its bundle. Save the two issued result lookup codes privately. Copy the exam ID from the overview URL.
+1. As Trustee 01 on the MacBook, open **Trustee → Examinations** and schedule the sitting. Choose **Use quick test times** for release about four minutes from now, start one minute later and a two-minute sitting. Preparation queues immediately in demo mode.
+2. Open the examination overview and import the sample roster for CTR-001 and CTR-002 before starting the runtimes. For a one-centre rehearsal, remove the CTR-002 row first. Save the two issued result lookup codes privately. Copy the exam ID from the overview URL.
 3. Start the centre runtimes using their own files. Set `CENTRAL_URL` to the reachable HTTPS web origin (or a loopback HTTP origin for a single-host rehearsal), `EXAM_ID` to the new exam ID, and each `CENTRE_*_LAN_IP` to the host's LAN address. The runtimes poll for the package, verify it and acknowledge it even if they start before distribution.
 
 ```bash

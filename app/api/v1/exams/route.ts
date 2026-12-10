@@ -98,6 +98,10 @@ export async function POST(req: NextRequest) {
       generationStartAt,
       distributionDeadline,
     } = parsed.data;
+    const { demoSchedule, distributionMinutes } = getPreparationLeadTimes();
+    if (!demoSchedule && parsed.data.durationMinutes < 15) {
+      return apiError(422, "INVALID_EXAM_DURATION", "Standard examinations require at least 15 minutes", requestId);
+    }
     const endTime = new Date(startTime.getTime() + parsed.data.durationMinutes * 60_000);
     if (!(new Date() < releaseTime && releaseTime <= startTime && startTime < endTime)) {
       return apiError(
@@ -122,15 +126,15 @@ export async function POST(req: NextRequest) {
     const defaults = computeDefaultScheduleTargets(releaseTime);
     const genTarget = generationStartAt ?? defaults.generationStartAt;
     const distTarget = distributionDeadline ?? defaults.distributionDeadline;
-    if (!(genTarget < distTarget && distTarget < releaseTime)) {
+    const deadlineBeforeRelease = distTarget < releaseTime ||
+      (demoSchedule && !distributionDeadline && distTarget.getTime() === releaseTime.getTime());
+    if (!(genTarget < distTarget && deadlineBeforeRelease)) {
       return apiError(422, "INVALID_PREPARATION_WINDOW", "Preparation must precede the distribution deadline and authorised release", requestId);
     }
     if (new Date() >= distTarget) {
-      const { demoSchedule, distributionMinutes } = getPreparationLeadTimes();
-      const policy = demoSchedule ? "Demo scheduling" : "Standard scheduling";
       const message = distributionDeadline
         ? "Choose a distribution deadline in the future."
-        : `${policy} requires release more than ${distributionMinutes} ${distributionMinutes === 1 ? "minute" : "minutes"} from now. Move the release and start times later.`;
+        : `Standard scheduling requires release more than ${distributionMinutes} minutes from now. Move the release and start times later.`;
       return apiError(422, "DISTRIBUTION_DEADLINE_PASSED", message, requestId);
     }
     const composedDescription = [

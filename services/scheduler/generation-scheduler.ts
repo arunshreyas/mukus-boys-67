@@ -15,15 +15,15 @@ export function getPreparationLeadTimes() {
   const demoSchedule = process.env.NODE_ENV !== "production" && process.env.EXAM_DEMO_SCHEDULE === "1";
   return {
     demoSchedule,
-    generationMinutes: demoSchedule ? 5 : 180,
-    distributionMinutes: demoSchedule ? 1 : 30,
+    generationMinutes: demoSchedule ? 0 : 180,
+    distributionMinutes: demoSchedule ? 0 : 30,
   };
 }
 
 export function computeDefaultScheduleTargets(releaseTime: Date) {
-  const { generationMinutes, distributionMinutes } = getPreparationLeadTimes();
+  const { demoSchedule, generationMinutes, distributionMinutes } = getPreparationLeadTimes();
   return {
-    generationStartAt: new Date(releaseTime.getTime() - generationMinutes * 60_000),
+    generationStartAt: demoSchedule ? new Date() : new Date(releaseTime.getTime() - generationMinutes * 60_000),
     distributionDeadline: new Date(releaseTime.getTime() - distributionMinutes * 60_000),
   };
 }

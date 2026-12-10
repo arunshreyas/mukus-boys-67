@@ -69,6 +69,7 @@ export default function TrusteeExamsPage() {
   const [startLocal, setStartLocal] = useState(() =>
     toLocalDatetimeInput(new Date(Date.now() + 4.5 * 3600_000))
   );
+  const minimumDuration = preparation?.demoSchedule ? 1 : 15;
   const [durationMinutes, setDurationMinutes] = useState("180");
   const [instructions, setInstructions] = useState("");
 
@@ -95,8 +96,8 @@ export default function TrusteeExamsPage() {
     const duration = Number(durationMinutes);
 
     if (!Number.isFinite(releaseDate.getTime()) || !Number.isFinite(startDate.getTime()) ||
-        releaseDate >= startDate || !Number.isInteger(duration) || duration < 15 || duration > 600) {
-      setFeedback({ tone: "error", message: "Enter a release time before the sitting start and a duration of 15–600 minutes." });
+        releaseDate > startDate || !Number.isInteger(duration) || duration < minimumDuration || duration > 600) {
+      setFeedback({ tone: "error", message: `Enter a release time at or before the sitting start and a duration of ${minimumDuration}–600 minutes.` });
       return;
     }
 
@@ -211,10 +212,22 @@ export default function TrusteeExamsPage() {
             </div>
           </div>
 
-          {preparation && (
+          {preparation?.demoSchedule ? (
+            <div className="flex flex-wrap items-center gap-3 text-sm text-zinc-400">
+              <p>Demo schedule · Preparation is queued immediately.</p>
+              <ActionButton type="button" variant="secondary" onClick={() => {
+                const now = Date.now();
+                setReleaseLocal(toLocalDatetimeInput(new Date(now + 4 * 60_000)));
+                setStartLocal(toLocalDatetimeInput(new Date(now + 5 * 60_000)));
+                setDurationMinutes("2");
+              }}>
+                Use quick test times
+              </ActionButton>
+            </div>
+          ) : preparation && (
             <p className="text-sm text-zinc-400">
-              {preparation.demoSchedule ? "Demo schedule" : "Standard schedule"} · Preparation starts {preparation.generationMinutes} minutes before release.
-              {" "}Distribution is due {preparation.distributionMinutes} {preparation.distributionMinutes === 1 ? "minute" : "minutes"} before release.
+              Standard schedule · Preparation starts {preparation.generationMinutes} minutes before release.
+              {" "}Distribution is due {preparation.distributionMinutes} minutes before release.
             </p>
           )}
 
@@ -244,7 +257,7 @@ export default function TrusteeExamsPage() {
               <TextInput
                 id="ex-dur"
                 type="number"
-                min={15}
+                min={minimumDuration}
                 max={600}
                 value={durationMinutes}
                 onChange={(e) => setDurationMinutes(e.target.value)}

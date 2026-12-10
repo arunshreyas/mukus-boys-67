@@ -59,7 +59,7 @@ export const createExamSchema = z.object({
   releaseTime: z.coerce.date(),
   startTime: z.coerce.date(),
   endTime: z.coerce.date().optional(),
-  durationMinutes: z.number().int().min(15).max(600).default(180),
+  durationMinutes: z.number().int().min(1).max(600).default(180),
   fairnessThreshold: z.number().min(0.01).max(2.0).default(0.5),
   requiredTrusteeApprovals: z.number().int().min(1).max(5).default(3),
 });
