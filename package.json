@@ -22,6 +22,7 @@
     "centres:simulate": "tsx scripts/centres-simulate.ts",
     "centres:validate": "tsx scripts/centres-validate.ts",
     "centres:stats": "tsx scripts/centres-stats.ts",
+    "centres:credentials": "tsx scripts/provision-centre-credentials.ts",
     "test": "tsx --test tests/**/*.test.ts"
   },
   "dependencies": {
