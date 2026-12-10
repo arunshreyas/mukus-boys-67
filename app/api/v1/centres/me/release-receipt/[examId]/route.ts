@@ -1,8 +1,9 @@
+import { requireCentreRuntimeOperator } from "@/lib/auth/centre-runtime-auth";
 import crypto from "node:crypto";
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { AuthError, requireActiveUser } from "@/lib/auth/auth-service";
-import { recordCentreReleaseReceipt } from "@/services/release/release-orchestrator";
+import { AuthError } from "@/lib/auth/auth-service";
+import { ReleaseError, recordCentreReleaseReceipt } from "@/services/release/release-orchestrator";
 
 const ReceiptSchema = z.object({
   packageId: z.string().min(1),
@@ -17,7 +18,7 @@ export async function POST(
 ) {
   const requestId = crypto.randomUUID();
   try {
-    const actor = await requireActiveUser();
+    const actor = await requireCentreRuntimeOperator(req);
     if (actor.role !== "CENTRE_OPERATOR" || !actor.centreId) {
       return NextResponse.json(
         { error: { code: "FORBIDDEN", message: "CENTRE_OPERATOR required", requestId } },
@@ -48,7 +49,7 @@ export async function POST(
 
     return NextResponse.json({ receipt, requestId });
   } catch (error) {
-    if (error instanceof AuthError) {
+    if (error instanceof AuthError || error instanceof ReleaseError) {
       return NextResponse.json(
         { error: { code: error.code, message: error.message, requestId } },
         { status: error.status }

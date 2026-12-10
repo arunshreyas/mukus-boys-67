@@ -1,8 +1,9 @@
+import { requireCentreRuntimeOperator } from "@/lib/auth/centre-runtime-auth";
 import crypto from "node:crypto";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { startRequestTelemetry } from "@/lib/audit/request-logger";
-import { AuthError, requireActiveUser } from "@/lib/auth/auth-service";
+import { AuthError } from "@/lib/auth/auth-service";
 import {
   authorizeCentreRelease,
   ReleaseError,
@@ -22,7 +23,7 @@ export async function POST(
   const telemetry = startRequestTelemetry(req, requestId);
   const { id: examId } = await context.params;
   try {
-    const actor = await requireActiveUser();
+    const actor = await requireCentreRuntimeOperator(req);
     if (actor.role !== "CENTRE_OPERATOR" || !actor.centreId) {
       await telemetry.log({
         statusCode: 403,
@@ -74,7 +75,7 @@ export async function POST(
       centreId: actor.centreId,
     });
 
-    return NextResponse.json({ release, requestId });
+    return NextResponse.json({ release, requestId }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     await telemetry.log({
       statusCode:

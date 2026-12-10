@@ -41,29 +41,34 @@ export async function prepareExamDistribution(params: {
     where: { examId: exam.id },
     select: { id: true, centreId: true },
   });
-  if (packages.length === 0) {
+  if (packages.length !== 500 || new Set(packages.map((pkg) => pkg.centreId)).size !== 500) {
     throw new DistributionError(
       409,
-      "NO_ENCRYPTED_PACKAGES",
-      "Papers must be encrypted before distribution"
+      "INCOMPLETE_ENCRYPTED_BATCH",
+      "Distribution requires an encrypted package for each of the 500 centres"
     );
   }
 
   const now = new Date();
-  await prisma.paperDistribution.createMany({
-    data: packages.map((p) => ({
-      examId: exam.id,
-      centreId: p.centreId,
-      packageId: p.id,
-      status: "AVAILABLE",
-      availableAt: now,
-    })),
-    skipDuplicates: true,
-  });
+  await prisma.$transaction(async (tx) => {
+    const transitioned = await tx.exam.updateMany({
+      where: { id: exam.id, status: "ENCRYPTED" },
+      data: { status: "DISTRIBUTED" },
+    });
+    if (transitioned.count !== 1) {
+      throw new DistributionError(409, "DISTRIBUTION_STATE_CHANGED", "Examination state changed during distribution");
+    }
 
-  await prisma.exam.update({
-    where: { id: exam.id },
-    data: { status: "DISTRIBUTED" },
+    await tx.paperDistribution.createMany({
+      data: packages.map((pkg) => ({
+        examId: exam.id,
+        centreId: pkg.centreId,
+        packageId: pkg.id,
+        status: "AVAILABLE",
+        availableAt: now,
+      })),
+      skipDuplicates: true,
+    });
   });
 
   await recordAuditEvent({
@@ -156,6 +161,7 @@ export async function acknowledgeCentrePackage(params: {
   centreId: string;
   actorId: string;
   verified: boolean;
+  packageId?: string;
   failureReason?: string;
   requestId?: string;
 }) {
@@ -173,6 +179,9 @@ export async function acknowledgeCentrePackage(params: {
     );
   }
 
+  if (params.packageId && params.packageId !== dist.packageId) {
+    throw new DistributionError(409, "PACKAGE_MISMATCH", "Acknowledgement refers to a different package");
+  }
   const now = new Date();
   const updated = await prisma.paperDistribution.update({
     where: { id: dist.id },

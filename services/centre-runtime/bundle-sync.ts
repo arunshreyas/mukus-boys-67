@@ -11,6 +11,9 @@ export function verifyAndPersistCentreBundle(params: {
 }) {
   const { bundle, packageSigningPublicKeyPem, expectedCentreCode, targetPath } = params;
 
+  if (bundle.exam.id !== bundle.encryptedPackage.examId) {
+    throw new Error("BUNDLE_EXAM_MISMATCH: Bundle exam does not match signed package");
+  }
   if (bundle.centre.id !== bundle.encryptedPackage.centreId) {
     throw new Error("CROSS_CENTRE_BUNDLE_REJECTED: Bundle centre ID does not match encrypted package centreId");
   }
@@ -66,9 +69,13 @@ export async function loadOrFetchCentreBundle(params: {
   fetchImpl?: typeof fetch;
 }): Promise<{ bundle: CentrePreDistributionBundle; bundlePath: string; resumedFromDisk: boolean }> {
   const fetchFn = params.fetchImpl ?? fetch;
+  const authHeaders: Record<string, string> = params.authToken && /^[a-f0-9]{64}$/.test(params.authToken)
+    ? { "x-centre-runtime-token": params.authToken }
+    : { Authorization: `Bearer ${params.authToken}` };
 
   if (params.bundlePath && fs.existsSync(params.bundlePath)) {
     const bundle = JSON.parse(fs.readFileSync(params.bundlePath, "utf8")) as CentrePreDistributionBundle;
+    if (params.examId && bundle.exam.id !== params.examId) throw new Error("Cached bundle belongs to a different exam");
     verifyAndPersistCentreBundle({
       bundle,
       packageSigningPublicKeyPem: params.packageSigningPublicKeyPem,
@@ -92,7 +99,9 @@ export async function loadOrFetchCentreBundle(params: {
   for (let attempt = 1; attempt <= maxRetries; attempt++) {
     try {
       const res = await fetchFn(`${baseUrl}/api/v1/centres/me/exams/${params.examId}/bundle`, {
-        headers: { Authorization: `Bearer ${params.authToken}` },
+        headers: authHeaders,
+        signal: AbortSignal.timeout(15_000),
+        redirect: "error",
       });
       if (!res.ok) {
         const text = await res.text().catch(() => "");
@@ -102,6 +111,7 @@ export async function loadOrFetchCentreBundle(params: {
       if (!payload.bundle) {
         throw new Error("Central bundle response missing bundle payload");
       }
+      if (payload.bundle.exam.id !== params.examId) throw new Error("Downloaded bundle belongs to a different exam");
       bundle = payload.bundle;
       break;
     } catch (err) {
@@ -120,7 +130,7 @@ export async function loadOrFetchCentreBundle(params: {
     params.bundlePath ??
     path.join(process.cwd(), "data", "centre-runtime", bundle.centre.code, `${bundle.exam.id}.bundle.json`);
 
-  const persisted = verifyAndPersistCentreBundle({
+  verifyAndPersistCentreBundle({
     bundle,
     packageSigningPublicKeyPem: params.packageSigningPublicKeyPem,
     expectedCentreCode: params.expectedCentreCode,
@@ -131,13 +141,12 @@ export async function loadOrFetchCentreBundle(params: {
   await fetchFn(`${baseUrl}/api/v1/centres/me/package/${bundle.exam.id}/acknowledge`, {
     method: "POST",
     headers: {
-      Authorization: `Bearer ${params.authToken}`,
+      ...authHeaders,
       "Content-Type": "application/json",
     },
-    body: JSON.stringify({
-      ciphertextSha256: persisted.ciphertextSha256,
-      verifiedOffline: false,
-    }),
+    body: JSON.stringify({ verified: true, packageId: bundle.encryptedPackage.id }),
+    signal: AbortSignal.timeout(15_000),
+    redirect: "error",
   }).catch(() => undefined);
 
   return { bundle, bundlePath: targetPath, resumedFromDisk: false };

@@ -54,6 +54,7 @@ interface VerifiedSessionInfo {
     endTimeIso: string;
     durationMinutes: number;
     questionCount: number;
+    instructions?: string;
   };
 }
 
@@ -565,6 +566,7 @@ function WorkstationTerminalInner() {
 
                 : <>
                 <div className="space-y-1 text-sm text-zinc-300">
+                  <p>Centre code {device.centreCode}</p>
                   <p>{device.exam.name}</p>
                   <p>{new Date(device.exam.startTimeIso).toLocaleString()} · {device.exam.durationMinutes} minutes</p>
                   <p>{device.unlocked ? "Paper released on LAN" : "Paper awaiting release"}</p>
@@ -631,11 +633,12 @@ function WorkstationTerminalInner() {
                 <div className="font-mono text-[11px] uppercase text-[#FAFAFA]">
                   Centre examination instructions
                 </div>
-                <ul className="list-disc pl-5 space-y-1">
-                  <li>Paper release at T unlocks this centre&apos;s encrypted package; examination start time strictly controls when answering opens.</li>
-                  <li>All 50 seats in {session.workstation.centreCode} serve the same centre paper variant with individual question sequencing persisted per attempt.</li>
-                  <li>An indicator turns green only after persistence to the centre/central store succeeds. If external internet drops, local centre runtime persistence remains active.</li>
-                </ul>
+                <p className="whitespace-pre-wrap">
+                  {session.exam.instructions ?? "Choose one answer per question. You can review and change your responses until you submit or time expires."}
+                </p>
+                {waitingRoom && Date.parse(waitingRoom.serverTimeIso) < Date.parse(waitingRoom.startTimeIso) && (
+                  <p>Starts in {Math.ceil((Date.parse(waitingRoom.startTimeIso) - Date.parse(waitingRoom.serverTimeIso)) / 1000)} seconds</p>
+                )}
                 <label className="flex items-center gap-2 pt-2 text-[#FAFAFA] cursor-pointer">
                   <input
                     type="checkbox"

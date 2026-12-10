@@ -555,6 +555,7 @@ export async function exportCentreScopedPreDistributionBundle(params: {
       select: {
         id: true,
         name: true,
+        description: true,
         releaseTime: true,
         startTime: true,
         endTime: true,
@@ -655,6 +656,7 @@ export async function exportCentreScopedPreDistributionBundle(params: {
     exam: {
       id: exam.id,
       name: exam.name,
+      instructions: exam.description?.split(/(?:^|\n\n)Instructions: /).slice(1).join("\n\n") || undefined,
       releaseTimeIso: exam.releaseTime.toISOString(),
       startTimeIso: exam.startTime.toISOString(),
       endTimeIso: exam.endTime.toISOString(),

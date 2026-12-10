@@ -1,7 +1,8 @@
+import { requireCentreRuntimeOperator } from "@/lib/auth/centre-runtime-auth";
 import crypto from "node:crypto";
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { AuthError, requireActiveUser } from "@/lib/auth/auth-service";
+import { AuthError } from "@/lib/auth/auth-service";
 import {
   acknowledgeCentrePackage,
   DistributionError,
@@ -9,6 +10,7 @@ import {
 
 const AckSchema = z.object({
   verified: z.boolean(),
+  packageId: z.string().min(1).optional(),
   failureReason: z.string().max(500).optional(),
 });
 
@@ -18,7 +20,7 @@ export async function POST(
 ) {
   const requestId = crypto.randomUUID();
   try {
-    const actor = await requireActiveUser();
+    const actor = await requireCentreRuntimeOperator(req);
     if (actor.role !== "CENTRE_OPERATOR" || !actor.centreId) {
       return NextResponse.json(
         { error: { code: "FORBIDDEN", message: "Only assigned CENTRE_OPERATOR can acknowledge own package", requestId } },
@@ -41,6 +43,7 @@ export async function POST(
       centreId: actor.centreId,
       actorId: actor.id,
       verified: parsed.data.verified,
+      packageId: parsed.data.packageId,
       failureReason: parsed.data.failureReason,
       requestId,
     });

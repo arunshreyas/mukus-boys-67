@@ -10,6 +10,8 @@ import {
 } from "@/services/centre-runtime/local-lan-server";
 import { loadOrFetchCentreBundle } from "@/services/centre-runtime/bundle-sync";
 
+import { createCentreCentralClient, createCentreSyncTick } from "@/services/centre-runtime/central-sync";
+
 function getArg(name: string): string | undefined {
   const idx = process.argv.indexOf(name);
   if (idx === -1) return undefined;
@@ -33,13 +35,37 @@ async function main() {
   }
 
   const packageSigningPublicKeyPem = fs.readFileSync(packageKeyFile, "utf8");
-  const { bundle, resumedFromDisk } = await loadOrFetchCentreBundle({
-    bundlePath: bundlePathArg,
+  const request = centralUrl && authToken ? createCentreCentralClient(centralUrl, authToken) : undefined;
+  const expectedCentreCode = getArg("--centre-code") ?? process.env.CENTRE_RUNTIME_CENTRE_CODE;
+  if (request && (!expectedCentreCode || !examId)) {
+    throw new Error("Automatic operation requires the configured centre code and exam ID");
+  }
+  const bundlePath = bundlePathArg ?? (expectedCentreCode && examId
+    ? path.join("data", "centre-runtime", expectedCentreCode, `${examId}.bundle.json`)
+    : undefined);
+  const fetchBundle = () => loadOrFetchCentreBundle({
+    bundlePath,
     centralUrl,
     examId,
     authToken,
+    expectedCentreCode,
     packageSigningPublicKeyPem,
+    maxRetries: request ? 1 : undefined,
   });
+
+  async function stageBundle() {
+    for (;;) {
+      try {
+        return await fetchBundle();
+      } catch (error) {
+        if (!request || (bundlePath && fs.existsSync(bundlePath))) throw error;
+        console.error("Waiting for encrypted bundle:", error instanceof Error ? error.message : "download failed");
+        await new Promise((resolve) => setTimeout(resolve, 5_000));
+      }
+    }
+  }
+
+  const { bundle, resumedFromDisk } = await stageBundle();
   console.log(
     resumedFromDisk
       ? `Resumed verified encrypted bundle from disk (${bundle.centre.code})`
@@ -103,6 +129,33 @@ async function main() {
   }, 5_000);
   deadlineSweep.unref();
   server.on("close", () => clearInterval(deadlineSweep));
+  if (request) {
+    const tick = createCentreSyncTick({
+      engine,
+      request,
+      centrePrivateKeyPem,
+      centreId: bundle.centre.id,
+      examId: bundle.exam.id,
+      releaseTimeIso: bundle.exam.releaseTimeIso,
+      packageId: bundle.encryptedPackage.id,
+    });
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout>;
+    async function poll() {
+      try {
+        await tick();
+      } catch (error) {
+        console.error("Centre central operation will retry:", error instanceof Error ? error.message : "request failed");
+      } finally {
+        if (!stopped) timer = setTimeout(poll, 5_000);
+      }
+    }
+    server.once("listening", () => void poll());
+    server.once("close", () => {
+      stopped = true;
+      clearTimeout(timer);
+    });
+  }
   server.listen(port, host, () => {
     console.log(
       `GHOST PAPER Centre Local LAN Runtime running for ${bundle.centre.code} (${bundle.centre.name}) on ${tls ? "https" : "http"}://${host}:${port}`

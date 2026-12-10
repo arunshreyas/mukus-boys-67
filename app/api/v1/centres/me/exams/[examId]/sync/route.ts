@@ -1,6 +1,6 @@
+import { requireCentreRuntimeOperator } from "@/lib/auth/centre-runtime-auth";
 import crypto from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
-import { requireRole } from "@/lib/auth/auth-service";
 import { apiError, handleApiError } from "@/lib/validation/api";
 import { ingestCentreSyncBundle } from "@/services/centre-runtime/sync-service";
 import { centreSyncSchema } from "@/services/centre-runtime/sync-validation";
@@ -12,7 +12,7 @@ export async function POST(
 ) {
   const requestId = crypto.randomUUID();
   try {
-    const actor = await requireRole("CENTRE_OPERATOR");
+    const actor = await requireCentreRuntimeOperator(req);
     if (!actor.centreId) {
       return apiError(403, "CENTRE_REQUIRED", "Centre operator has no assigned centre", requestId);
     }

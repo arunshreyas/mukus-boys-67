@@ -169,26 +169,6 @@ export default function CentrePortalPage() {
     }
   }
 
-  async function handleAcknowledgePackage() {
-    if (!selectedExamId || !pkgMeta) return;
-    setFeedback(null);
-    const res = await fetch(`/api/v1/centres/me/package/${selectedExamId}/acknowledge`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        ciphertextSha256: pkgMeta.ciphertextSha256,
-        verifiedOffline: false,
-      }),
-    });
-    const d = await res.json().catch(() => null);
-    if (!res.ok) {
-      setFeedback({ tone: "error", message: d?.error?.message ?? "Acknowledgement failed" });
-    } else {
-      setDistStatus(d.distribution?.status ?? "VERIFIED");
-      setFeedback({ tone: "success", message: "Encrypted package SHA-256 checksum verified & acknowledged." });
-    }
-  }
-
   async function handleDownloadBundle() {
     if (!selectedExamId) return;
     setFeedback(null);
@@ -390,30 +370,7 @@ export default function CentrePortalPage() {
 
       <Panel
         title="National examination package, bundle staging & release"
-        subtitle="Disconnected centres pre-download their strictly scoped centre bundle before cutoff and unlock all 50 seats digitally via local LAN runtime."
-        rightSlot={
-          <div className="flex flex-wrap gap-2">
-            {pkgMeta && distStatus !== "VERIFIED" && (
-              <ActionButton variant="secondary" onClick={handleAcknowledgePackage}>
-                Acknowledge checksum
-              </ActionButton>
-            )}
-            {pkgMeta && (
-              <ActionButton variant="secondary" onClick={handleDownloadBundle}>
-                Export pre-distribution bundle
-              </ActionButton>
-            )}
-            <ActionButton
-              variant="primary"
-              disabled={!selectedExamId}
-              onClick={() =>
-                handleRequestRelease(extConn === "OFFLINE" ? "OFFLINE_SMS_COMPACT" : "ONLINE_API")
-              }
-            >
-              Request release ({extConn === "OFFLINE" ? "≤200B token" : "Online API"})
-            </ActionButton>
-          </div>
-        }
+        subtitle="The local server downloads and verifies its package, then unlocks automatically when connected."
       >
         <div className="space-y-4">
           <div className="max-w-md">
@@ -450,6 +407,25 @@ export default function CentrePortalPage() {
               Encrypted package not yet generated/distributed for this exam.
             </div>
           )}
+
+          <details className="space-y-3 text-sm">
+            <summary className="cursor-pointer">Offline release and package recovery</summary>
+            <div className="flex flex-wrap gap-2">
+              {pkgMeta && (
+                <ActionButton variant="secondary" onClick={handleDownloadBundle}>
+                  Export centre bundle
+                </ActionButton>
+              )}
+              <ActionButton variant="secondary" disabled={!selectedExamId}
+                onClick={() => handleRequestRelease("OFFLINE_SMS_COMPACT")}>
+                Retrieve GP1 token for alternate delivery
+              </ActionButton>
+              <ActionButton variant="secondary" disabled={!selectedExamId}
+                onClick={() => handleRequestRelease("ONLINE_API")}>
+                Request connected release for recovery
+              </ActionButton>
+            </div>
+          </details>
 
           {issuedCompactPayload && (
             <div className="rounded border border-[#22C55E]/40 bg-[#09090B] p-3 font-mono text-[12px] space-y-1">
@@ -581,9 +557,11 @@ export default function CentrePortalPage() {
 
       <Panel
         title="Local centre runtime synchronisation"
-        subtitle="Upload exported SyncBundle JSON once external internet returns; conflicts are flagged rather than silently overwritten."
+        subtitle="The LAN server sends final submissions when the sitting ends and connectivity is available."
       >
         <div className="space-y-4">
+          <details className="space-y-2">
+          <summary className="cursor-pointer text-sm">Recover from an exported sync batch</summary>
           <label className="block text-sm" htmlFor="centre-sync-batch">
             Exported centre sync batch
           </label>
@@ -602,6 +580,8 @@ export default function CentrePortalPage() {
           <ActionButton variant="primary" onClick={handleUploadSync} disabled={!selectedExamId || !syncFile || syncUploadPending}>
             {syncUploadPending ? "Reconciling…" : "Upload and reconcile submissions"}
           </ActionButton>
+
+          </details>
 
           {syncRecords.length > 0 && (
             <div className="space-y-2 pt-2 border-t border-[#27272A] font-mono text-[11px]">

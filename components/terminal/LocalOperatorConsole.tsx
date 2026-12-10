@@ -8,7 +8,7 @@ interface Workstation {
 }
 
 interface Dashboard {
-  health: { examName: string; centreCode: string; unlocked: boolean; submittedAttempts: number };
+  health: { examName: string; centreCode: string; unlocked: boolean; submittedAttempts: number; syncStatus?: string | null };
   workstations: Workstation[];
 }
 
@@ -67,6 +67,7 @@ export function LocalOperatorConsole() {
         <>
           <h2 className="text-lg">{dashboard.health.centreCode} · {dashboard.health.examName}</h2>
           <p>{dashboard.health.unlocked ? "Paper unlocked" : "Paper awaiting release"} · {dashboard.health.submittedAttempts} submissions</p>
+          <p>Synchronisation {dashboard.health.syncStatus ?? "awaiting exam completion"}</p>
           <form className="flex flex-wrap items-end gap-3" onSubmit={(event) => {
             event.preventDefault();
             void run("unlock", { compactPayload: releaseToken, channel });

@@ -1,7 +1,7 @@
+import { requireCentreRuntimeOperator } from "@/lib/auth/centre-runtime-auth";
 import crypto from "node:crypto";
 import { NextResponse } from "next/server";
 import { recordAuditEvent } from "@/lib/audit/audit-log";
-import { requireCentreAccess, requireRole } from "@/lib/auth/auth-service";
 import { apiError, handleApiError } from "@/lib/validation/api";
 import {
   DEFAULT_HEARTBEAT_INTERVAL_SECONDS,
@@ -13,15 +13,14 @@ import {
  * Authenticated heartbeat for a CENTRE_OPERATOR's own assigned centre.
  * Never trusts client-supplied centreId and never grants decryption/release access.
  */
-export async function POST() {
+export async function POST(req: Request) {
   const requestId = crypto.randomUUID();
   try {
-    const actor = await requireRole("CENTRE_OPERATOR");
+    const actor = await requireCentreRuntimeOperator(req);
     if (!actor.centreId) {
       return apiError(403, "NO_ASSIGNED_CENTRE", "Centre operator has no assigned centre", requestId);
     }
 
-    await requireCentreAccess(actor.centreId);
     const updated = await recordHeartbeat(actor.centreId);
 
     await recordAuditEvent({

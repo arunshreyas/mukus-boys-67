@@ -25,6 +25,7 @@ export interface CentrePreDistributionBundle {
     endTimeIso: string;
     durationMinutes: number;
     questionCount: number;
+    instructions?: string;
     status: string;
   };
   centre: {
@@ -137,6 +138,8 @@ interface PersistedRuntimeState {
   auditEvents: LocalAuditEvent[];
   clockReferenceNote: string;
   lastClockIso?: string;
+  pendingSync?: CentreSyncBundle;
+  syncReceipt?: { batchId: string; status: string };
 }
 
 export interface CentreSyncBundle {
@@ -305,6 +308,7 @@ export class LocalCentreRuntimeEngine {
         (a) => a.attemptStatus === "SUBMITTED" || a.attemptStatus === "AUTO_SUBMITTED"
       ).length,
       clockReferenceNote: this.state.clockReferenceNote,
+      syncStatus: this.state.syncReceipt?.status ?? (this.state.pendingSync ? "PENDING" : null),
     };
   }
 
@@ -996,6 +1000,22 @@ export class LocalCentreRuntimeEngine {
       }),
       recentAuditEvents: this.state.auditEvents.slice(-50).reverse(),
     };
+  }
+
+  prepareAutomaticSync(): CentreSyncBundle | null {
+    if (!this.state.unlockedAtIso || this.state.syncReceipt || this.now().getTime() < Date.parse(this.state.bundle.exam.endTimeIso)) return null;
+    if (!this.state.pendingSync) {
+      this.state.pendingSync = this.exportSyncBundle();
+      this.persistAtomic();
+    }
+    return this.state.pendingSync;
+  }
+
+  recordSyncReceipt(batchId: string, status: string) {
+    if (this.state.pendingSync?.batchId !== batchId) throw new Error("Unexpected synchronisation receipt");
+    this.state.syncReceipt = { batchId, status };
+    delete this.state.pendingSync;
+    this.persistAtomic();
   }
 
   exportSyncBundle(batchId?: string): CentreSyncBundle {

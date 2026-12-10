@@ -314,6 +314,13 @@ export async function recordCentreReleaseReceipt(params: {
   actorId: string;
   requestId?: string;
 }) {
+  const envelope = await prisma.releaseEnvelope.findUnique({
+    where: { examId_centreId: { examId: params.examId, centreId: params.centreId } },
+    select: { packageId: true },
+  });
+  if (!envelope || envelope.packageId !== params.packageId) {
+    throw new ReleaseError(409, "RELEASE_RECEIPT_MISMATCH", "No matching authorised release for this centre and package");
+  }
   const receipt = await prisma.centreReleaseReceipt.upsert({
     where: {
       examId_centreId: { examId: params.examId, centreId: params.centreId },
