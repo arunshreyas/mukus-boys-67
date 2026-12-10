@@ -7,8 +7,8 @@ import {
   verifyInvitationAcceptanceEligibility,
 } from "@/services/auth/invitations";
 
-test("resolveRoleRedirectPath maps all six roles server-side", () => {
-  assert.equal(resolveRoleRedirectPath("ADMIN"), "/admin");
+test("resolveRoleRedirectPath maps five operational roles server-side and retires ADMIN", () => {
+  assert.equal(resolveRoleRedirectPath("ADMIN"), "/portal");
   assert.equal(resolveRoleRedirectPath("SETTER"), "/setter");
   assert.equal(resolveRoleRedirectPath("TRUSTEE"), "/trustee");
   assert.equal(resolveRoleRedirectPath("CENTRE_OPERATOR"), "/centre");

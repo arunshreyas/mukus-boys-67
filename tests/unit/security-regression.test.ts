@@ -57,16 +57,16 @@ test("strict RBAC isolation across all six roles", () => {
   assert.equal(resolveRoleRedirectPath("INVESTIGATOR"), "/investigator");
 });
 
-test("object-level isolation prevents cross-centre access and frozen question edits", () => {
+test("object-level isolation prevents cross-centre access, retired ADMIN access, and frozen question edits", () => {
   const op1 = makeActor("CENTRE_OPERATOR", { centreId: "ctr-101" });
-  const admin = makeActor("ADMIN");
   const trustee = makeActor("TRUSTEE");
+  const legacyAdmin = makeActor("ADMIN");
   const student = makeActor("STUDENT");
 
   assert.equal(canAccessCentre(op1, "ctr-101"), true);
   assert.equal(canAccessCentre(op1, "ctr-102"), false);
-  assert.equal(canAccessCentre(admin, "ctr-102"), true);
-  assert.equal(canAccessCentre(trustee, "ctr-101"), false);
+  assert.equal(canAccessCentre(trustee, "ctr-102"), true);
+  assert.equal(canAccessCentre(legacyAdmin, "ctr-101"), false);
   assert.equal(canAccessCentre(student, "ctr-101"), false);
 
   const setter1 = makeActor("SETTER", { id: "setter-1" });
@@ -76,7 +76,9 @@ test("object-level isolation prevents cross-centre access and frozen question ed
   assert.equal(canAccessQuestion(setter1, "setter-2", { mutate: false }), false);
   assert.equal(canAccessQuestion(inv, "setter-1", { mutate: false }), true);
   assert.equal(canAccessQuestion(inv, "setter-1", { mutate: true }), false);
-  assert.equal(canAccessQuestion(trustee, "setter-1", { mutate: false }), false);
+  assert.equal(canAccessQuestion(trustee, "setter-1", { mutate: false }), true);
+  assert.equal(canAccessQuestion(trustee, "setter-1", { mutate: true }), false);
+  assert.equal(canAccessQuestion(legacyAdmin, "setter-1", { mutate: false }), false);
   assert.equal(canAccessQuestion(student, "setter-1", { mutate: false }), false);
 });
 

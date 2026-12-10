@@ -14,7 +14,7 @@ function makeActor(overrides: Partial<ActorIdentity> = {}): ActorIdentity {
     clerkId: "clerk_user_1",
     email: "user@ghostpaper.local",
     name: "Test User",
-    role: "ADMIN",
+    role: "TRUSTEE",
     status: "ACTIVE",
     centreId: null,
     isSynthetic: false,
@@ -35,7 +35,7 @@ test("rejects unauthenticated and unprovisioned Clerk identities", () => {
   );
 });
 
-test("rejects suspended, disabled, pending, and unlinked synthetic identities", () => {
+test("rejects suspended, disabled, pending, unlinked synthetic, and retired ADMIN identities", () => {
   assert.throws(
     () => assertActiveIdentity(makeActor({ status: "SUSPENDED" }), "clerk_1"),
     (err: unknown) => err instanceof AuthError && err.code === "ACCOUNT_SUSPENDED"
@@ -56,16 +56,22 @@ test("rejects suspended, disabled, pending, and unlinked synthetic identities", 
       ),
     (err: unknown) => err instanceof AuthError && err.code === "UNLINKED_SYNTHETIC_IDENTITY"
   );
+  assert.throws(
+    () => assertActiveIdentity(makeActor({ role: "ADMIN" }), "clerk_1"),
+    (err: unknown) => err instanceof AuthError && err.status === 403 && err.code === "LEGACY_ADMIN_RETIRED"
+  );
 
   const valid = assertActiveIdentity(makeActor(), "clerk_user_1");
   assert.equal(valid.id, "user-1");
 });
 
-test("enforces deny-by-default RBAC permissions and prevents privilege escalation", () => {
-  assert.equal(hasPermission("ADMIN", "users:provision"), true);
+test("enforces 5-role deny-by-default RBAC permissions and retires ADMIN", () => {
+  assert.equal(hasPermission("ADMIN", "users:provision"), false);
+  assert.equal(hasPermission("ADMIN", "exams:configure"), false);
   assert.equal(hasPermission("ADMIN", "release:approve"), false);
+  assert.equal(hasPermission("TRUSTEE", "exams:configure"), true);
+  assert.equal(hasPermission("TRUSTEE", "users:provision"), true);
   assert.equal(hasPermission("TRUSTEE", "release:approve"), true);
-  assert.equal(hasPermission("TRUSTEE", "users:read"), false);
   assert.equal(hasPermission("STUDENT", "users:provision"), false);
   assert.equal(hasPermission("CENTRE_OPERATOR", "centres:read_own"), true);
   assert.equal(hasPermission("CENTRE_OPERATOR", "centres:read_all"), false);
