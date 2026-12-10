@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { AuthError } from "@/lib/auth/auth-service";
+import { LifecycleError } from "@/services/exams/lifecycle";
 
 export const questionQuerySchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
@@ -47,6 +48,29 @@ export const linkIdentitySchema = z.object({
   clerkId: z.string().trim().min(1).max(128),
 });
 
+export const createExamSchema = z.object({
+  name: z.string().trim().min(3).max(160),
+  description: z.string().trim().max(1000).optional(),
+  releaseTime: z.coerce.date(),
+  startTime: z.coerce.date(),
+  endTime: z.coerce.date(),
+  fairnessThreshold: z.number().min(0.01).max(2.0).default(0.5),
+  requiredTrusteeApprovals: z.number().int().min(1).max(5).default(3),
+});
+
+export const updateExamSchema = z.object({
+  name: z.string().trim().min(3).max(160).optional(),
+  description: z.string().trim().max(1000).optional(),
+  releaseTime: z.coerce.date().optional(),
+  startTime: z.coerce.date().optional(),
+  endTime: z.coerce.date().optional(),
+  status: z.enum(["CANCELLED"]).optional(),
+});
+
+export const generateExamSchema = z.object({
+  seed: z.string().trim().min(1).max(128).optional(),
+});
+
 export function apiError(
   status: number,
   code: string,
@@ -57,7 +81,7 @@ export function apiError(
 }
 
 export function handleApiError(err: unknown, requestId: string) {
-  if (err instanceof AuthError) {
+  if (err instanceof AuthError || err instanceof LifecycleError) {
     return apiError(err.status, err.code, err.message, requestId);
   }
   console.error(`[API:${requestId}] Unexpected error:`, err instanceof Error ? err.message : "unknown");
