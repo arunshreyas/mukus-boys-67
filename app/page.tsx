@@ -84,14 +84,14 @@ const AUDIENCES = [
 export default function HomePage() {
   return (
     <div className="min-h-screen flex flex-col bg-[#09090B] text-[#FAFAFA] font-sans antialiased selection:bg-[#FAFAFA] selection:text-[#09090B]">
-      {/* Top Navigation */}
-      <header className="border-b border-[#27272A] bg-[#09090B] sticky top-0 z-20">
-        <div className="max-w-[1200px] mx-auto px-4 md:px-6 h-16 flex items-center justify-between gap-4">
+      {/* Floating Rounded Top Navigation */}
+      <div className="sticky top-4 z-30 px-4 md:px-6">
+        <header className="max-w-[1140px] mx-auto h-14 px-4 md:px-5 rounded-full border border-[#27272A]/90 bg-[#111113]/85 backdrop-blur-md shadow-lg shadow-black/40 flex items-center justify-between gap-4">
           <a
             href="#top"
-            className="flex items-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FAFAFA] rounded"
+            className="flex items-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FAFAFA] rounded-full"
           >
-            <div className="w-6 h-6 rounded bg-[#18181B] border border-[#27272A] flex items-center justify-center">
+            <div className="w-7 h-7 rounded-full bg-[#18181B] border border-[#27272A] flex items-center justify-center">
               <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
                 <path
                   d="M8 1.5L13.5 3.75V7.5C13.5 11.05 11.15 14.2 8 15C4.85 14.2 2.5 11.05 2.5 7.5V3.75L8 1.5Z"
@@ -142,7 +142,7 @@ export default function HomePage() {
                 <SignUpButton mode="modal">
                   <button
                     type="button"
-                    className="hidden sm:inline-flex items-center justify-center gap-2 px-3 py-2 rounded-md bg-[#18181B] text-[#FAFAFA] border border-[#27272A] text-[13px] leading-[18px] font-medium hover:bg-[#111113] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FAFAFA] transition-colors cursor-pointer"
+                    className="hidden sm:inline-flex items-center justify-center gap-2 px-3.5 py-1.5 rounded-full bg-[#18181B] text-[#FAFAFA] border border-[#27272A] text-[13px] leading-[18px] font-medium hover:bg-[#1F1F23] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FAFAFA] transition-colors cursor-pointer"
                   >
                     Student registration
                   </button>
@@ -150,7 +150,7 @@ export default function HomePage() {
                 <SignInButton mode="modal">
                   <button
                     type="button"
-                    className="inline-flex items-center justify-center gap-2 px-3 py-2 rounded-md bg-[#FAFAFA] text-[#09090B] text-[13px] leading-[18px] font-medium hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FAFAFA] transition-opacity cursor-pointer"
+                    className="inline-flex items-center justify-center gap-2 px-4 py-1.5 rounded-full bg-[#FAFAFA] text-[#09090B] text-[13px] leading-[18px] font-medium hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FAFAFA] transition-opacity cursor-pointer"
                   >
                     Sign in
                   </button>
@@ -161,8 +161,8 @@ export default function HomePage() {
               </Show>
             </Suspense>
           </div>
-        </div>
-      </header>
+        </header>
+      </div>
 
       <main id="top" className="flex-1">
         {/* Hero Section */}
