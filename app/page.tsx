@@ -10,6 +10,7 @@ import {
   WifiOff,
 } from "lucide-react";
 import { Suspense } from "react";
+import Link from "next/link";
 
 const PILLARS = [
   {
@@ -139,7 +140,7 @@ export default function HomePage() {
           <div className="flex items-center gap-2">
             <Suspense>
               <Show when="signed-out">
-                <SignUpButton mode="modal">
+                <SignUpButton mode="modal" forceRedirectUrl="/portal">
                   <button
                     type="button"
                     className="hidden sm:inline-flex items-center justify-center gap-2 px-3.5 py-1.5 rounded-full bg-[#18181B] text-[#FAFAFA] border border-[#27272A] text-[13px] leading-[18px] font-medium hover:bg-[#1F1F23] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FAFAFA] transition-colors cursor-pointer"
@@ -147,7 +148,7 @@ export default function HomePage() {
                     Student registration
                   </button>
                 </SignUpButton>
-                <SignInButton mode="modal">
+                <SignInButton mode="modal" forceRedirectUrl="/portal">
                   <button
                     type="button"
                     className="inline-flex items-center justify-center gap-2 px-4 py-1.5 rounded-full bg-[#FAFAFA] text-[#09090B] text-[13px] leading-[18px] font-medium hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FAFAFA] transition-opacity cursor-pointer"
@@ -157,6 +158,12 @@ export default function HomePage() {
                 </SignInButton>
               </Show>
               <Show when="signed-in">
+                <Link
+                  href="/portal"
+                  className="inline-flex items-center justify-center px-3.5 py-1.5 rounded-full bg-[#FAFAFA] text-[#09090B] text-[12px] leading-[16px] font-medium hover:opacity-90 transition-opacity"
+                >
+                  Open portal
+                </Link>
                 <UserButton />
               </Show>
             </Suspense>
@@ -187,7 +194,7 @@ export default function HomePage() {
             <div className="flex flex-wrap items-center gap-3 pt-2">
               <Suspense>
                 <Show when="signed-out">
-                  <SignInButton mode="modal">
+                  <SignInButton mode="modal" forceRedirectUrl="/portal">
                     <button
                       type="button"
                       className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-md bg-[#FAFAFA] text-[#09090B] text-[13px] leading-[18px] font-medium hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FAFAFA] transition-opacity cursor-pointer"
@@ -195,7 +202,7 @@ export default function HomePage() {
                       Sign in
                     </button>
                   </SignInButton>
-                  <SignUpButton mode="modal">
+                  <SignUpButton mode="modal" forceRedirectUrl="/portal">
                     <button
                       type="button"
                       className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-md bg-[#18181B] text-[#FAFAFA] border border-[#27272A] text-[13px] leading-[18px] font-medium hover:bg-[#111113] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FAFAFA] transition-colors cursor-pointer"
@@ -203,6 +210,14 @@ export default function HomePage() {
                       Register as a student
                     </button>
                   </SignUpButton>
+                </Show>
+                <Show when="signed-in">
+                  <Link
+                    href="/portal"
+                    className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-md bg-[#FAFAFA] text-[#09090B] text-[13px] leading-[18px] font-medium hover:opacity-90 transition-opacity"
+                  >
+                    Go to authorised portal
+                  </Link>
                 </Show>
               </Suspense>
             </div>

@@ -50,23 +50,25 @@ async function main() {
     },
   });
 
-  // 3. Provision 5 Trustees (unlinked synthetic identities until explicitly linked)
-  for (let i = 0; i < TRUSTEE_NAMES.length; i++) {
-    const pad = String(i + 1).padStart(2, "0");
-    const name = TRUSTEE_NAMES[i];
-    await prisma.user.upsert({
-      where: { email: `trustee.${pad}@ghostpaper.local` },
-      update: { name, role: "TRUSTEE", status: "ACTIVE" },
-      create: {
-        clerkId: null,
-        email: `trustee.${pad}@ghostpaper.local`,
-        name,
-        role: "TRUSTEE",
-        status: "ACTIVE",
-        isSynthetic: true,
-        identityLinked: false,
-      },
-    });
+  const existingTrustees = await prisma.user.count({ where: { role: "TRUSTEE" } });
+  if (existingTrustees < TRUSTEE_NAMES.length) {
+    for (let i = 0; i < TRUSTEE_NAMES.length; i++) {
+      const pad = String(i + 1).padStart(2, "0");
+      const name = TRUSTEE_NAMES[i];
+      await prisma.user.upsert({
+        where: { email: `trustee.${pad}@ghostpaper.local` },
+        update: { name, role: "TRUSTEE", status: "ACTIVE" },
+        create: {
+          clerkId: null,
+          email: `trustee.${pad}@ghostpaper.local`,
+          name,
+          role: "TRUSTEE",
+          status: "ACTIVE",
+          isSynthetic: true,
+          identityLinked: false,
+        },
+      });
+    }
   }
 
   // 4. Provision 1 Investigator
