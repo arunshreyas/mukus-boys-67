@@ -1,8 +1,8 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { Suspense, useCallback, useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { PrintableQuestion } from "@/components/questions/PrintableQuestion";
-import { PortalShell } from "@/components/ui/PortalShell";
 import {
   ActionButton,
   FeedbackBanner,
@@ -17,7 +17,9 @@ import {
   checkOfflineStorageReadiness,
   getCentrePrivateKey,
   getOfflinePackage,
+  listQueuedReceipts,
   queueOfflineReceipt,
+  removeQueuedReceipt,
   saveCentrePrivateKey,
   saveOfflinePackage,
   type OfflinePackageRecord,
@@ -29,17 +31,16 @@ import {
 import type { PlaintextExamPaperPayload } from "@/services/crypto/paper-package";
 import type { RenderableQuestion } from "@/services/ingestion/types";
 
-const OFFLINE_NAV = [
-  { href: "/centre", label: "Centre Hub" },
-  { href: "/centre/offline", label: "Offline Unlock & Print" },
-] as const;
+function OfflineCentreUnlockContent() {
+  const sp = useSearchParams();
+  const initialExam = sp.get("examId") ?? "";
 
-export default function OfflineCentreUnlockPage() {
-  const [examId, setExamId] = useState("");
+  const [examId, setExamId] = useState(initialExam);
   const [privateKeyPem, setPrivateKeyPem] = useState("");
   const [releasePayload, setReleasePayload] = useState("");
   const [pkg, setPkg] = useState<OfflinePackageRecord | null>(null);
   const [paper, setPaper] = useState<PlaintextExamPaperPayload | null>(null);
+  const [queuedCount, setQueuedCount] = useState(0);
   const [isOnline, setIsOnline] = useState(() =>
     typeof navigator !== "undefined" ? navigator.onLine : true
   );
@@ -54,6 +55,15 @@ export default function OfflineCentreUnlockPage() {
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
+  const refreshQueueCount = useCallback(async () => {
+    try {
+      const q = await listQueuedReceipts();
+      setQueuedCount(q.length);
+    } catch {
+      setQueuedCount(0);
+    }
+  }, []);
+
   useEffect(() => {
     const onOnline = () => setIsOnline(true);
     const onOffline = () => setIsOnline(false);
@@ -64,12 +74,15 @@ export default function OfflineCentreUnlockPage() {
       navigator.serviceWorker.register("/sw-offline.js").catch(() => undefined);
     }
 
-    checkOfflineStorageReadiness().then(setReadiness).catch(() => undefined);
+    checkOfflineStorageReadiness(initialExam || undefined)
+      .then(setReadiness)
+      .catch(() => undefined);
+    void refreshQueueCount();
     return () => {
       window.removeEventListener("online", onOnline);
       window.removeEventListener("offline", onOffline);
     };
-  }, []);
+  }, [initialExam, refreshQueueCount]);
 
   async function handleDownloadPackage() {
     setErrorMessage(null);
@@ -143,23 +156,48 @@ export default function OfflineCentreUnlockPage() {
         printedCopies: activePkg.registeredStudentsDemo,
         createdAtIso: new Date().toISOString(),
       });
+      await refreshQueueCount();
       setStatusMessage("Package authenticated and decrypted locally via Web Crypto.");
     } catch (err) {
       setErrorMessage(err instanceof Error ? err.message : "Offline decryption failed");
     }
   }
 
+  async function handleSyncReceipts() {
+    setErrorMessage(null);
+    const queued = await listQueuedReceipts();
+    let synced = 0;
+    for (const item of queued) {
+      const res = await fetch(`/api/v1/centres/me/release-receipt/${encodeURIComponent(item.examId)}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          packageId: item.packageId,
+          channel: "OFFLINE_SMS_COMPACT",
+          verifiedOffline: item.verifiedOffline,
+          printedCopies: item.printedCopies,
+        }),
+      });
+      if (res.ok) {
+        await removeQueuedReceipt(item.id);
+        synced += 1;
+      }
+    }
+    await refreshQueueCount();
+    setStatusMessage(`Synchronised ${synced}/${queued.length} queued offline unlock receipts.`);
+  }
+
   return (
-    <PortalShell roleLabel="CENTRE OFFLINE" navItems={OFFLINE_NAV}>
+    <>
       <div className="space-y-6 print:hidden">
         <PageHeader
           badge={isOnline ? "Network: Online" : "Network: Offline"}
           title="Offline package unlock & print"
-          description="Cache encrypted examination packages in IndexedDB ahead of time and unlock locally using Web Crypto and the compact <=200-byte release payload."
+          description="Cache encrypted examination packages in IndexedDB ahead of time and unlock locally using Web Crypto and the compact ≤200-byte release payload."
         />
 
         {readiness && (
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
             <MetricTile
               label="IndexedDB"
               value={readiness.indexedDbAvailable ? "READY" : "UNAVAILABLE"}
@@ -171,6 +209,11 @@ export default function OfflineCentreUnlockPage() {
             <MetricTile
               label="Package Cached"
               value={readiness.packageStored ? "YES" : "NO"}
+            />
+            <MetricTile
+              label="Queued Receipts"
+              value={queuedCount}
+              hint="Sync upon reconnect"
             />
           </div>
         )}
@@ -232,6 +275,11 @@ export default function OfflineCentreUnlockPage() {
               <ActionButton variant="primary" onClick={handleUnlockOffline}>
                 Verify &amp; Unlock Locally
               </ActionButton>
+              {queuedCount > 0 && isOnline && (
+                <ActionButton variant="secondary" onClick={handleSyncReceipts}>
+                  Sync Offline Receipts ({queuedCount})
+                </ActionButton>
+              )}
               {paper && (
                 <ActionButton variant="secondary" onClick={() => window.print()}>
                   Print Examination Paper
@@ -259,13 +307,9 @@ export default function OfflineCentreUnlockPage() {
                 <div>Duration: {paper.durationMinutes} mins</div>
                 <div>Questions: {paper.questionCount}</div>
                 <div>
-                  Registered students (DEMO):{" "}
+                  Registered students:{" "}
                   {pkg?.registeredStudentsDemo ??
                     getDemoRegisteredStudentCount(paper.centreCode)}
-                  . Required copies:{" "}
-                  {pkg?.registeredStudentsDemo ??
-                    getDemoRegisteredStudentCount(paper.centreCode)}
-                  .
                 </div>
               </div>
             </div>
@@ -308,6 +352,14 @@ export default function OfflineCentreUnlockPage() {
           </div>
         </section>
       )}
-    </PortalShell>
+    </>
+  );
+}
+
+export default function OfflineCentreUnlockPage() {
+  return (
+    <Suspense fallback={<div className="text-[12px] font-mono text-[#71717A]">Loading offline vault...</div>}>
+      <OfflineCentreUnlockContent />
+    </Suspense>
   );
 }

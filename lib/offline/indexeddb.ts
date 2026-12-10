@@ -149,6 +149,26 @@ export async function queueOfflineReceipt(
   });
 }
 
+export async function listQueuedReceipts(): Promise<QueuedOfflineReceipt[]> {
+  const db = await openDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE_RECEIPTS, "readonly");
+    const req = tx.objectStore(STORE_RECEIPTS).getAll();
+    req.onsuccess = () => resolve((req.result as QueuedOfflineReceipt[]) ?? []);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+export async function removeQueuedReceipt(id: string): Promise<void> {
+  const db = await openDb();
+  await new Promise<void>((resolve, reject) => {
+    const tx = db.transaction(STORE_RECEIPTS, "readwrite");
+    tx.objectStore(STORE_RECEIPTS).delete(id);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
 export async function checkOfflineStorageReadiness(examId?: string): Promise<{
   indexedDbAvailable: boolean;
   webCryptoAvailable: boolean;
