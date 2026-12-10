@@ -295,7 +295,7 @@ export default function ConsolidatedTrusteeDashboardPage() {
             <MetricTile
               label="Quorum & Incidents"
               value={`${pendingMyApproval.length} pending · ${openIncidents} alerts`}
-              hint={`${infrastructure?.publishedResults ?? 0}/${infrastructure?.evaluatedResults ?? 0} results published`}
+              hint={`${activeCount} active exams · ${infrastructure?.publishedResults ?? 0}/${infrastructure?.evaluatedResults ?? 0} results published`}
             />
           </div>
 

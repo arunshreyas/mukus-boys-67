@@ -9,7 +9,6 @@ import {
   FieldLabel,
   PageHeader,
   Panel,
-  SelectInput,
   StatusPill,
   TextArea,
   TextInput,
