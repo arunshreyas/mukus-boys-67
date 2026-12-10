@@ -67,6 +67,13 @@ enum ConnectivitySource {
   SIMULATION
 }
 
+enum InvitationStatus {
+  PENDING
+  ACCEPTED
+  REVOKED
+  EXPIRED
+}
+
 model Centre {
   id                    String                     @id @default(cuid())
   code                  String                     @unique
@@ -87,6 +94,7 @@ model Centre {
   examCentres           ExamCentre[]
   papers                Paper[]
   connectivitySnapshots ExamConnectivitySnapshot[]
+  examEnrollments       ExamEnrollment[]
 
   @@index([status])
   @@index([connectivityStatus])
@@ -105,9 +113,15 @@ model User {
   createdAt      DateTime      @default(now())
   updatedAt      DateTime      @default(now()) @updatedAt
 
-  centre         Centre?       @relation(fields: [centreId], references: [id], onDelete: SetNull)
-  questions      Question[]
-  createdExams   Exam[]
+  centre             Centre?                @relation(fields: [centreId], references: [id], onDelete: SetNull)
+  questions          Question[]
+  createdExams       Exam[]
+  invitations        PrivilegedInvitation[] @relation("InvitedUser")
+  issuedInvitations  PrivilegedInvitation[] @relation("IssuedByAdmin")
+  studentProfile     StudentProfile?
+  examEnrollments    ExamEnrollment[]
+  examAttempts       ExamAttempt[]
+  examResults        ExamResult[]
 
   @@index([role])
   @@index([centreId])
@@ -185,6 +199,7 @@ model Question {
   importBatch          ImportBatch      @relation(fields: [importBatchId], references: [id])
   assets               QuestionAssetLink[]
   paperQuestions       PaperQuestion[]
+  studentAnswers       StudentAnswer[]
 
   @@unique([sourceRepo, sourceId])
   @@index([topicId])
@@ -263,6 +278,9 @@ model Exam {
   generationRuns           GenerationRun[]
   fairnessReports          FairnessReport[]
   connectivitySnapshots    ExamConnectivitySnapshot[]
+  examEnrollments          ExamEnrollment[]
+  examAttempts             ExamAttempt[]
+  examResults              ExamResult[]
 
   @@index([status])
   @@index([createdBy])
@@ -296,6 +314,7 @@ model Paper {
   exam                     Exam            @relation(fields: [examId], references: [id], onDelete: Cascade)
   centre                   Centre          @relation(fields: [centreId], references: [id], onDelete: Cascade)
   paperQuestions           PaperQuestion[]
+  examAttempts             ExamAttempt[]
 
   @@unique([examId, centreId])
   @@index([examId, questionSetHash])
@@ -368,4 +387,103 @@ model ExamConnectivitySnapshot {
 
   @@index([examId, snapshotAt])
   @@index([centreId])
+}
+
+model PrivilegedInvitation {
+  id              String           @id @default(cuid())
+  userId          String
+  intendedRole    UserRole
+  invitedEmail    String
+  tokenHash       String           @unique
+  invitedBy       String
+  status          InvitationStatus @default(PENDING)
+  expiresAt       DateTime
+  acceptedAt      DateTime?
+  acceptedClerkId String?
+  createdAt       DateTime         @default(now())
+
+  user            User             @relation("InvitedUser", fields: [userId], references: [id], onDelete: Cascade)
+  issuer          User             @relation("IssuedByAdmin", fields: [invitedBy], references: [id])
+
+  @@index([userId, status])
+  @@index([invitedEmail])
+}
+
+model StudentProfile {
+  id               String    @id @default(cuid())
+  userId           String    @unique
+  fullName         String
+  registrationCode String    @unique
+  institution      String?
+  verifiedAt       DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @default(now()) @updatedAt
+
+  user             User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model ExamEnrollment {
+  id         String   @id @default(cuid())
+  studentId  String
+  examId     String
+  centreId   String?
+  status     String   @default("ENROLLED")
+  enrolledAt DateTime @default(now())
+
+  student    User     @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  exam       Exam     @relation(fields: [examId], references: [id], onDelete: Cascade)
+  centre     Centre?  @relation(fields: [centreId], references: [id], onDelete: SetNull)
+
+  @@unique([studentId, examId])
+  @@index([examId])
+}
+
+model ExamAttempt {
+  id          String          @id @default(cuid())
+  studentId   String
+  examId      String
+  paperId     String?
+  status      String          @default("NOT_STARTED")
+  startedAt   DateTime?
+  deadline    DateTime?
+  submittedAt DateTime?
+
+  student     User            @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  exam        Exam            @relation(fields: [examId], references: [id], onDelete: Cascade)
+  paper       Paper?          @relation(fields: [paperId], references: [id], onDelete: SetNull)
+  answers     StudentAnswer[]
+  result      ExamResult?
+
+  @@unique([studentId, examId])
+  @@index([examId])
+}
+
+model StudentAnswer {
+  id             String      @id @default(cuid())
+  attemptId      String
+  questionId     String
+  selectedOption String
+  answeredAt     DateTime    @default(now())
+
+  attempt        ExamAttempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  question       Question    @relation(fields: [questionId], references: [id])
+
+  @@unique([attemptId, questionId])
+}
+
+model ExamResult {
+  id          String      @id @default(cuid())
+  attemptId   String      @unique
+  studentId   String
+  examId      String
+  score       Int
+  maxScore    Int
+  publishedAt DateTime?
+  createdAt   DateTime    @default(now())
+
+  attempt     ExamAttempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  student     User        @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  exam        Exam        @relation(fields: [examId], references: [id], onDelete: Cascade)
+
+  @@index([studentId, examId])
 }

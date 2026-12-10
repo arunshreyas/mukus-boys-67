@@ -71,6 +71,21 @@ export const generateExamSchema = z.object({
   seed: z.string().trim().min(1).max(128).optional(),
 });
 
+export const issueInvitationSchema = z.object({
+  invitedEmail: z.string().trim().email().max(254),
+  ttlHours: z.number().int().min(1).max(168).default(72),
+});
+
+export const acceptInvitationSchema = z.object({
+  token: z.string().trim().min(16).max(256),
+});
+
+export const studentRegistrationSchema = z.object({
+  fullName: z.string().trim().min(2).max(120),
+  registrationCode: z.string().trim().min(3).max(64),
+  institution: z.string().trim().max(160).optional(),
+});
+
 export function apiError(
   status: number,
   code: string,

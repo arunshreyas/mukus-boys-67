@@ -30,3 +30,7 @@
   - Extended `Centre` with `ConnectivityStatus` (`ONLINE`, `OFFLINE`, `UNKNOWN`), `ConnectivitySource` (`HEARTBEAT`, `SIMULATION`), `lastHeartbeat`, `connectivityUpdatedAt`, `offlineSince`, and added `ExamConnectivitySnapshot` via migration `0005_centre_connectivity`.
   - Built `services/centres/connectivity.ts` (30s interval / 90s timeout, seeded Fisher-Yates simulation, historical exam snapshots) and CLI commands `centres:simulate`, `centres:validate`, `centres:stats`.
   - Implemented `/api/v1/centres`, `/api/v1/centres/stats`, `/api/v1/centres/:id`, `/api/v1/centres/me`, `/api/v1/centres/heartbeat`, and `/api/v1/exams/:id/connectivity`. See [API_CENTRES.md](docs/API_CENTRES.md).
+- **Hybrid Registration, Privileged Invitations & Student Models:**
+  - Added `InvitationStatus`, `PrivilegedInvitation`, `StudentProfile`, `ExamEnrollment`, `ExamAttempt`, `StudentAnswer`, and `ExamResult` via migration `0006_hybrid_registration_student_models`.
+  - Built privileged invitation issuance/acceptance (`services/auth/invitations.ts`), student registration & published-result isolation (`services/auth/student-registration.ts`), server-side role redirects (`lib/auth/role-redirects.ts`), and hardened `user.created` webhook against privileged email collisions.
+  - Added `/api/v1/users/:id/invite`, `/api/v1/invitations/accept`, `/api/v1/students/register`, `/api/v1/students/me`, and `/api/v1/auth/redirect`.

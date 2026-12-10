@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { recordAuditEvent } from "@/lib/audit/audit-log";
 import { requireAuth } from "@/lib/auth/auth-service";
 import { ROLE_PERMISSIONS } from "@/lib/auth/permissions";
+import { resolveRoleRedirectPath } from "@/lib/auth/role-redirects";
 import { handleApiError } from "@/lib/validation/api";
 
 export async function GET() {
@@ -29,6 +30,7 @@ export async function GET() {
       isSynthetic: actor.isSynthetic,
       identityLinked: actor.identityLinked,
       permissions: ROLE_PERMISSIONS[actor.role],
+      redirectTo: resolveRoleRedirectPath(actor.role),
     });
   } catch (err) {
     await recordAuditEvent({
