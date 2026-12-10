@@ -68,7 +68,10 @@ export default function SetterPortalPage() {
   }, []);
 
   useEffect(() => {
-    loadQuestions();
+    const timer = setTimeout(() => {
+      void loadQuestions();
+    }, 0);
+    return () => clearTimeout(timer);
   }, [loadQuestions]);
 
   async function handleCreate(e: React.FormEvent) {
@@ -274,7 +277,7 @@ export default function SetterPortalPage() {
             {preview ? (
               <QuestionPreview
                 question={preview}
-                authorizedShowAnswer={false}
+                canViewAnswerKey={false}
                 onClose={() => setPreview(null)}
               />
             ) : (

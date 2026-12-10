@@ -66,7 +66,11 @@ export default function TrusteePortalPage() {
   }, []);
 
   useEffect(() => {
-    if (selectedId) loadSummary(selectedId);
+    if (!selectedId) return;
+    const timer = setTimeout(() => {
+      void loadSummary(selectedId);
+    }, 0);
+    return () => clearTimeout(timer);
   }, [selectedId, loadSummary]);
 
   async function handleApprove() {

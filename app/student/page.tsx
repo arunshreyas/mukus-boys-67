@@ -110,7 +110,10 @@ export default function StudentPortalPage() {
   }, []);
 
   useEffect(() => {
-    loadAll();
+    const timer = setTimeout(() => {
+      void loadAll();
+    }, 0);
+    return () => clearTimeout(timer);
   }, [loadAll]);
 
   async function handleSaveProfile(e: React.FormEvent) {

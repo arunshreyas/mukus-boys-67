@@ -1,10 +1,11 @@
+import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import { SignInButton } from "@clerk/nextjs";
 import { getCurrentUser } from "@/lib/auth/auth-service";
 import { resolveRoleRedirectPath } from "@/lib/auth/role-redirects";
 
-export default async function PortalRedirectPage() {
+async function PortalGate() {
   const actor = await getCurrentUser();
 
   if (!actor) {
@@ -67,4 +68,18 @@ export default async function PortalRedirectPage() {
   }
 
   redirect(resolveRoleRedirectPath(actor.role));
+}
+
+export default function PortalRedirectPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="min-h-screen bg-[#09090B] text-[#A1A1AA] flex items-center justify-center font-mono text-[12px]">
+          Verifying authorised identity...
+        </div>
+      }
+    >
+      <PortalGate />
+    </Suspense>
+  );
 }

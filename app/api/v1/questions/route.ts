@@ -146,10 +146,10 @@ export async function POST(req: NextRequest) {
 
     const encryptedContent = encryptQuestionContent(
       {
-        blocks: [{ type: "TEXT", content: parsed.data.promptText.trim() }],
+        blocks: [{ type: "TEXT", text: parsed.data.promptText.trim() }],
         options: parsed.data.options.map((text, idx) => ({
           id: optionIds[idx],
-          blocks: [{ type: "TEXT", content: text.trim() }],
+          blocks: [{ type: "TEXT", text: text.trim() }],
         })),
       },
       contentFingerprint,

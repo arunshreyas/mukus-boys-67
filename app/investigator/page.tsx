@@ -84,7 +84,10 @@ export default function InvestigatorPortalPage() {
   }, []);
 
   useEffect(() => {
-    loadData();
+    const timer = setTimeout(() => {
+      void loadData();
+    }, 0);
+    return () => clearTimeout(timer);
   }, [loadData]);
 
   async function handleRunInvestigation(e: React.FormEvent) {

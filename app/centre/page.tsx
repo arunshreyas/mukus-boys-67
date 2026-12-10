@@ -93,7 +93,11 @@ export default function CentrePortalPage() {
   }, []);
 
   useEffect(() => {
-    if (selectedExamId) loadCentreExamData(selectedExamId);
+    if (!selectedExamId) return;
+    const timer = setTimeout(() => {
+      void loadCentreExamData(selectedExamId);
+    }, 0);
+    return () => clearTimeout(timer);
   }, [selectedExamId, loadCentreExamData]);
 
   async function handleHeartbeat() {

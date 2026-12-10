@@ -103,7 +103,10 @@ export default function AdminPortalPage() {
   }, []);
 
   useEffect(() => {
-    loadAll();
+    const timer = setTimeout(() => {
+      void loadAll();
+    }, 0);
+    return () => clearTimeout(timer);
   }, [loadAll]);
 
   async function handleCreateExam(e: React.FormEvent) {

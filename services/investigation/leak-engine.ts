@@ -40,7 +40,12 @@ function jaccardSimilarity(a: Set<string>, b: Set<string>): number {
 
 function blocksToPlain(blocks: ContentBlock[]): string {
   return blocks
-    .map((b) => ("content" in b && typeof b.content === "string" ? b.content : ""))
+    .map((b) => {
+      if (b.type === "TEXT") return b.text;
+      if (b.type === "HTML") return b.html.replace(/<[^>]+>/g, " ");
+      if (b.type === "MATHML") return b.mathml.replace(/<[^>]+>/g, " ");
+      return b.alt ?? "";
+    })
     .join(" ");
 }
 
