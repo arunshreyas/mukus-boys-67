@@ -69,7 +69,7 @@ export function resolveTtaKeys(): TtaKeyMaterial {
 
   const seed32 = crypto
     .createHash("sha256")
-    .update("ghost-paper:dev-only-tta-ed25519:" + (process.env.DATABASE_URL ?? "local"))
+    .update("ghost-paper:dev-only-tta-ed25519:dev-fixed-seed-v1")
     .digest();
   const pkcs8Prefix = Buffer.from("302e020100300506032b657004220420", "hex");
   const signingPrivateKey = crypto.createPrivateKey({
@@ -87,7 +87,7 @@ export function resolveTtaKeys(): TtaKeyMaterial {
     .digest("hex");
   const sealKey = crypto
     .createHash("sha256")
-    .update("ghost-paper:dev-only-tta-seal-v1:" + (process.env.DATABASE_URL ?? "local"))
+    .update("ghost-paper:dev-only-tta-seal-v1:dev-fixed-seed-v1")
     .digest();
 
   return {

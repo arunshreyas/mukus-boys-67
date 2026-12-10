@@ -10,7 +10,11 @@ import {
   sealTimeReleaseSecret,
   TTA_AUTHORITY_ID,
 } from "@/services/time-authority/tta-service";
-import type { ContentBlock, EncryptedEnvelope, QuestionOption } from "@/services/ingestion/types";
+import type {
+  ContentBlock,
+  DecryptedQuestionPayload,
+  EncryptedEnvelope,
+} from "@/services/ingestion/types";
 
 export const PACKAGE_PROTOCOL_VERSION = "gp-release-v1";
 
@@ -36,7 +40,7 @@ export interface PaperPackageQuestion {
   topicCode: string;
   subject: string;
   blocks: ContentBlock[];
-  options: QuestionOption[];
+  options: DecryptedQuestionPayload["options"];
   hasImages: boolean;
   hasMathML: boolean;
   hasHtml: boolean;
@@ -115,9 +119,7 @@ function resolvePackageSigningKeys(): PackageSigningKeys {
   }
   const seed32 = crypto
     .createHash("sha256")
-    .update(
-      "ghost-paper:dev-only-pkg-ed25519:" + (process.env.DATABASE_URL ?? "local")
-    )
+    .update("ghost-paper:dev-only-pkg-ed25519:dev-fixed-seed-v1")
     .digest();
   const pkcs8Prefix = Buffer.from("302e020100300506032b657004220420", "hex");
   const privateKey = crypto.createPrivateKey({
@@ -162,10 +164,7 @@ function resolveTrusteeWrapKey(): Buffer {
   }
   return crypto
     .createHash("sha256")
-    .update(
-      "ghost-paper:dev-only-trustee-wrap:v1:" +
-        (process.env.DATABASE_URL ?? "local")
-    )
+    .update("ghost-paper:dev-only-trustee-wrap:v1:dev-fixed-seed-v1")
     .digest();
 }
 
@@ -317,12 +316,14 @@ export async function encryptExamPapers(params: {
   assertValidExamTransition(exam.status, "ENCRYPTED");
 
   // 1. Verify frozen assignment commitment before encrypting
+  const t0 = Date.now();
   const commitmentCheck = await verifyExamCommitment(params.examId);
+  console.log(`[enc] verifyExamCommitment: ${Date.now() - t0}ms`);
   if (!commitmentCheck.verified) {
     throw new PackageCryptoError(
       409,
       "COMMITMENT_VERIFICATION_FAILED",
-      `Cannot encrypt papers: assignment commitment verification failed (${commitmentCheck.reason})`
+      `Cannot encrypt papers: assignment commitment verification failed (${commitmentCheck.failures.join(", ")})`
     );
   }
   const commitmentHash = commitmentCheck.commitmentHash!;
@@ -342,10 +343,13 @@ export async function encryptExamPapers(params: {
     );
   }
 
-  // 3. Load all 500 papers + centre credentials + paper questions
+  // 3. Load all 500 papers + centre credentials, plus unique questions once (avoiding 45,000x JSONB join)
   const papers = await prisma.paper.findMany({
     where: { examId: params.examId },
-    include: {
+    select: {
+      id: true,
+      centreId: true,
+      setName: true,
       centre: {
         select: {
           id: true,
@@ -354,28 +358,9 @@ export async function encryptExamPapers(params: {
             where: { status: "ACTIVE" },
             orderBy: { keyVersion: "desc" },
             take: 1,
-          },
-        },
-      },
-      paperQuestions: {
-        orderBy: { position: "asc" },
-        include: {
-          question: {
             select: {
-              id: true,
-              version: true,
-              subject: true,
-              contentFingerprint: true,
-              encryptedContent: true,
-              hasImages: true,
-              hasMathML: true,
-              hasHtml: true,
-              topic: { select: { code: true } },
-              assets: {
-                include: {
-                  asset: { select: { id: true, sha256: true } },
-                },
-              },
+              publicKeyPem: true,
+              publicKeyFingerprint: true,
             },
           },
         },
@@ -396,6 +381,94 @@ export async function encryptExamPapers(params: {
         `Centre ${p.centre.code} has no ACTIVE X25519 credential`
       );
     }
+  }
+
+  const t1 = Date.now();
+  const paperIds = papers.map((p) => p.id);
+  const paperQuestionsRaw: Array<{
+    paperId: string;
+    questionId: string;
+    questionVersion: number;
+    position: number;
+  }> = [];
+  const PQ_CHUNK = 100;
+  for (let i = 0; i < paperIds.length; i += PQ_CHUNK) {
+    const rows = await prisma.paperQuestion.findMany({
+      where: { paperId: { in: paperIds.slice(i, i + PQ_CHUNK) } },
+      orderBy: { position: "asc" },
+      select: {
+        paperId: true,
+        questionId: true,
+        questionVersion: true,
+        position: true,
+      },
+    });
+    paperQuestionsRaw.push(...rows);
+  }
+  console.log(`[enc] paperQuestionsRaw (${paperQuestionsRaw.length}): ${Date.now() - t1}ms`);
+
+  const uniqueQuestionIds = Array.from(
+    new Set(paperQuestionsRaw.map((pq) => pq.questionId))
+  );
+  const questionsRaw = await prisma.question.findMany({
+    where: { id: { in: uniqueQuestionIds } },
+    select: {
+      id: true,
+      version: true,
+      subject: true,
+      contentFingerprint: true,
+      encryptedContent: true,
+      hasImages: true,
+      hasMathML: true,
+      hasHtml: true,
+      topic: { select: { code: true } },
+      assets: {
+        select: {
+          asset: { select: { id: true, sha256: true } },
+        },
+      },
+    },
+  });
+
+  const questionCache = new Map<
+    string,
+    {
+      id: string;
+      topicCode: string;
+      subject: string;
+      blocks: ContentBlock[];
+      options: DecryptedQuestionPayload["options"];
+      hasImages: boolean;
+      hasMathML: boolean;
+      hasHtml: boolean;
+      assets: Array<{ id: string; sha256: string }>;
+    }
+  >();
+
+  for (const q of questionsRaw) {
+    const decrypted = decryptQuestionContent(
+      q.encryptedContent as unknown as EncryptedEnvelope,
+      q.contentFingerprint,
+      q.version
+    );
+    questionCache.set(q.id, {
+      id: q.id,
+      topicCode: q.topic.code,
+      subject: q.subject,
+      blocks: decrypted.blocks,
+      options: decrypted.options,
+      hasImages: q.hasImages,
+      hasMathML: q.hasMathML,
+      hasHtml: q.hasHtml,
+      assets: q.assets.map((a) => a.asset),
+    });
+  }
+
+  const pqByPaperId = new Map<string, typeof paperQuestionsRaw>();
+  for (const pq of paperQuestionsRaw) {
+    const list = pqByPaperId.get(pq.paperId);
+    if (list) list.push(pq);
+    else pqByPaperId.set(pq.paperId, [pq]);
   }
 
   // 4. Generate 3-of-5 Shamir K_trustee and TTA-sealed K_time
@@ -427,24 +500,27 @@ export async function encryptExamPapers(params: {
     const centreCred = paper.centre.credentials[0];
     const assetHashes: Record<string, string> = {};
 
-    const questions: PaperPackageQuestion[] = paper.paperQuestions.map((pq) => {
-      const q = pq.question;
-      const decrypted = decryptQuestionContent(
-        q.encryptedContent as unknown as EncryptedEnvelope,
-        q.contentFingerprint,
-        q.version
-      );
-      for (const link of q.assets) {
-        assetHashes[link.asset.id] = link.asset.sha256;
+    const paperQs = pqByPaperId.get(paper.id) ?? [];
+    const questions: PaperPackageQuestion[] = paperQs.map((pq) => {
+      const q = questionCache.get(pq.questionId);
+      if (!q) {
+        throw new PackageCryptoError(
+          409,
+          "QUESTION_NOT_FOUND",
+          `Question ${pq.questionId} missing from cache`
+        );
+      }
+      for (const a of q.assets) {
+        assetHashes[a.id] = a.sha256;
       }
       return {
         id: q.id,
         version: pq.questionVersion,
         position: pq.position,
-        topicCode: q.topic.code,
+        topicCode: q.topicCode,
         subject: q.subject,
-        blocks: decrypted.blocks,
-        options: decrypted.options,
+        blocks: q.blocks,
+        options: q.options,
         hasImages: q.hasImages,
         hasMathML: q.hasMathML,
         hasHtml: q.hasHtml,
@@ -593,11 +669,13 @@ export async function encryptExamPapers(params: {
     where: { examId: exam.id },
   });
 
-  const BATCH_SIZE = 50;
+  const BATCH_SIZE = 20;
   for (let i = 0; i < packageRecords.length; i += BATCH_SIZE) {
+    const tb = Date.now();
     await prisma.encryptedPaperPackage.createMany({
       data: packageRecords.slice(i, i + BATCH_SIZE),
     });
+    console.log(`[enc] createMany batch ${i / BATCH_SIZE + 1}/25: ${Date.now() - tb}ms`);
   }
 
   await prisma.exam.update({

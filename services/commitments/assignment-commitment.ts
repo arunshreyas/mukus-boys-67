@@ -100,16 +100,37 @@ export async function buildCanonicalAssignmentManifest(examId: string) {
       centreId: true,
       setName: true,
       questionSetHash: true,
-      paperQuestions: {
-        orderBy: { position: "asc" },
-        select: {
-          questionId: true,
-          questionVersion: true,
-          position: true,
-        },
-      },
     },
   });
+
+  const paperQuestionsRaw: Array<{
+    paperId: string;
+    questionId: string;
+    questionVersion: number;
+    position: number;
+  }> = [];
+  const PQ_CHUNK = 100;
+  for (let i = 0; i < papers.length; i += PQ_CHUNK) {
+    const chunkIds = papers.slice(i, i + PQ_CHUNK).map((p) => p.id);
+    const rows = await prisma.paperQuestion.findMany({
+      where: { paperId: { in: chunkIds } },
+      orderBy: { position: "asc" },
+      select: {
+        paperId: true,
+        questionId: true,
+        questionVersion: true,
+        position: true,
+      },
+    });
+    paperQuestionsRaw.push(...rows);
+  }
+
+  const pqByPaper = new Map<string, typeof paperQuestionsRaw>();
+  for (const pq of paperQuestionsRaw) {
+    const arr = pqByPaper.get(pq.paperId);
+    if (arr) arr.push(pq);
+    else pqByPaper.set(pq.paperId, [pq]);
+  }
 
   const manifest = {
     manifestVersion: MANIFEST_FORMAT_VERSION,
@@ -138,7 +159,7 @@ export async function buildCanonicalAssignmentManifest(examId: string) {
       centreId: p.centreId,
       setName: p.setName,
       questionSetHash: p.questionSetHash,
-      questions: p.paperQuestions.map((pq) => ({
+      questions: (pqByPaper.get(p.id) ?? []).map((pq) => ({
         questionId: pq.questionId,
         questionVersion: pq.questionVersion,
         position: pq.position,
@@ -238,6 +259,15 @@ export async function freezeAndSignExamCommitment(params: {
 export async function verifyExamCommitment(examId: string) {
   const stored = await prisma.assignmentCommitment.findUnique({
     where: { examId },
+    select: {
+      commitmentHash: true,
+      publicKeyPem: true,
+      signature: true,
+      isDevKey: true,
+      signingKeyId: true,
+      publicKeyFingerprint: true,
+      createdAt: true,
+    },
   });
   if (!stored) {
     return {

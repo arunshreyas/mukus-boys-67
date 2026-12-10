@@ -12,11 +12,14 @@ test("computeDefaultScheduleTargets sets generation 3h and distribution 30m befo
   assert.equal(targets.distributionDeadline.toISOString(), "2026-12-20T08:30:00.000Z");
 });
 
-test("lifecycle blocks Phase 3 states (ENCRYPTED, DISTRIBUTED, RELEASED, IN_PROGRESS)", () => {
-  for (const state of ["ENCRYPTED", "DISTRIBUTED", "RELEASED", "IN_PROGRESS"] as const) {
+test("lifecycle enforces Phase 3 order (FROZEN -> ENCRYPTED -> DISTRIBUTED -> RELEASED)", () => {
+  assert.doesNotThrow(() => assertValidExamTransition("FROZEN", "ENCRYPTED"));
+  assert.doesNotThrow(() => assertValidExamTransition("ENCRYPTED", "DISTRIBUTED"));
+  assert.doesNotThrow(() => assertValidExamTransition("DISTRIBUTED", "RELEASED"));
+  for (const state of ["DISTRIBUTED", "RELEASED", "IN_PROGRESS"] as const) {
     assert.throws(
       () => assertValidExamTransition("FROZEN", state),
-      (err: unknown) => err instanceof LifecycleError && err.code === "SECURITY_SUBSYSTEM_UNAVAILABLE"
+      (err: unknown) => err instanceof LifecycleError && err.code === "INVALID_EXAM_TRANSITION"
     );
   }
 });

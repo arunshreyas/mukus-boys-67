@@ -34,7 +34,7 @@ function resolveDevTrusteeEd25519Keypair(trusteeId: string) {
   const seed32 = crypto
     .createHash("sha256")
     .update(
-      `ghost-paper:dev-only-trustee-ed25519:${trusteeId}:${process.env.DATABASE_URL ?? "local"}`
+      `ghost-paper:dev-only-trustee-ed25519:${trusteeId}:dev-fixed-seed-v1`
     )
     .digest();
   const pkcs8Prefix = Buffer.from("302e020100300506032b657004220420", "hex");

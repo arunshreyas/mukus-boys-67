@@ -89,7 +89,7 @@ export function deriveDevCentreKeypair(
   const seed32 = crypto
     .createHash("sha256")
     .update(
-      `ghost-paper:dev-only-centre-x25519:v${keyVersion}:${centreCode}:${process.env.DATABASE_URL ?? "local"}`
+      `ghost-paper:dev-only-centre-x25519:v${keyVersion}:${centreCode}:dev-fixed-seed-v1`
     )
     .digest();
   // RFC 8410 PKCS#8 prefix for X25519 private key (OID 1.3.101.110)

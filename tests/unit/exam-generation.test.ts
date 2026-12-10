@@ -48,7 +48,7 @@ test("exam lifecycle rejects invalid transitions, disabled release transitions, 
 
   assert.throws(
     () => assertValidExamTransition("FROZEN", "DISTRIBUTED"),
-    (err: unknown) => err instanceof LifecycleError && err.code === "SECURITY_SUBSYSTEM_UNAVAILABLE"
+    (err: unknown) => err instanceof LifecycleError && err.code === "INVALID_EXAM_TRANSITION"
   );
   assert.throws(
     () => assertValidExamTransition("DRAFT", "FROZEN"),
