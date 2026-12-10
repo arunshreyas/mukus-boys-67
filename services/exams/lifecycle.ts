@@ -18,9 +18,9 @@ const ALLOWED_TRANSITIONS: Readonly<Record<ExamStatus, readonly ExamStatus[]>> =
   GENERATED: ["VALIDATING", "GENERATING", "VALIDATED", "CANCELLED"],
   VALIDATING: ["VALIDATED", "FAILED", "CANCELLED"],
   VALIDATED: ["GENERATING", "FROZEN", "CANCELLED"],
-  FROZEN: ["CLOSED", "CANCELLED"],
-  ENCRYPTED: ["DISTRIBUTED", "CLOSED"],
-  DISTRIBUTED: ["RELEASED", "CLOSED"],
+  FROZEN: ["ENCRYPTED", "CLOSED", "CANCELLED"],
+  ENCRYPTED: ["DISTRIBUTED", "CLOSED", "CANCELLED"],
+  DISTRIBUTED: ["RELEASED", "CLOSED", "CANCELLED"],
   RELEASED: ["IN_PROGRESS", "CLOSED"],
   IN_PROGRESS: ["CLOSED"],
   FAILED: ["SCHEDULED", "GENERATING", "DRAFT", "CANCELLED"],
@@ -29,18 +29,6 @@ const ALLOWED_TRANSITIONS: Readonly<Record<ExamStatus, readonly ExamStatus[]>> =
 };
 
 export function assertValidExamTransition(from: ExamStatus, to: ExamStatus): void {
-  if (
-    to === "ENCRYPTED" ||
-    to === "DISTRIBUTED" ||
-    to === "RELEASED" ||
-    to === "IN_PROGRESS"
-  ) {
-    throw new LifecycleError(
-      409,
-      "SECURITY_SUBSYSTEM_UNAVAILABLE",
-      `Transition to ${to} is disabled until Phase 3 cryptographic encryption and release are implemented`
-    );
-  }
   const allowed = ALLOWED_TRANSITIONS[from] ?? [];
   if (!allowed.includes(to)) {
     throw new LifecycleError(
