@@ -23,6 +23,7 @@
     "phase4:e2e": "tsx scripts/e2e-phase4-integration.ts",
     "admin-trustee:e2e": "tsx scripts/e2e-admin-trustee.ts",
     "platform:e2e": "tsx scripts/e2e-platform-smoke.ts",
+    "unified:e2e": "tsx scripts/e2e-unified-exam.ts",
     "students:seed-demo": "tsx scripts/seed-demo-students.ts",
     "centres:simulate": "tsx scripts/centres-simulate.ts",
     "centres:validate": "tsx scripts/centres-validate.ts",

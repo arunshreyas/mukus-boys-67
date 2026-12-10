@@ -50,7 +50,10 @@ interface ReleaseReadiness {
   } | null;
   distributionCounts: Record<string, number>;
   centreConnectivity: Record<string, number>;
+  connectivitySources?: { HEARTBEAT: number; SIMULATION: number; NONE: number };
   releasedCentresCount: number;
+  releaseChannels?: { ONLINE_API: number; OFFLINE_SMS_COMPACT: number };
+  acknowledgementsCount?: number;
   blockers: string[];
   readyToRelease: boolean;
 }
@@ -203,7 +206,7 @@ function TrusteeReleaseContent() {
             <MetricTile
               label="Trusted-Time Gate"
               value={readiness.tta ? readiness.tta.status : "LOCKED (< T)"}
-              hint={`${readiness.releasedCentresCount} centres unlocked`}
+              hint={`${readiness.releasedCentresCount} unlocked (API ${readiness.releaseChannels?.ONLINE_API ?? 0} · SMS ${readiness.releaseChannels?.OFFLINE_SMS_COMPACT ?? 0}) · ${readiness.acknowledgementsCount ?? 0} ack`}
             />
           </div>
 
@@ -257,7 +260,7 @@ function TrusteeReleaseContent() {
                 </div>
                 <div>
                   <div className="font-mono text-[11px] uppercase text-[#71717A] mb-2">
-                    Centre connectivity breakdown
+                    Centre connectivity breakdown ({readiness.connectivitySources ? `Live: ${readiness.connectivitySources.HEARTBEAT} · Sim: ${readiness.connectivitySources.SIMULATION}` : "500 centres"})
                   </div>
                   <div className="grid grid-cols-3 gap-2 font-mono text-[12px]">
                     {["ONLINE", "OFFLINE", "UNKNOWN"].map((ct) => (

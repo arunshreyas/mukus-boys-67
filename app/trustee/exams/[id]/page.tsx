@@ -41,6 +41,7 @@ interface ExamDetailResponse {
 
 interface ReadinessResponse {
   status: string;
+  serverTime: string;
   blockers: string[];
   readyToRelease: boolean;
   commitment: { commitmentHash: string; signingKeyId?: string } | null;
@@ -55,8 +56,29 @@ interface ReadinessResponse {
   requiredApprovals: number;
   thresholdReached: boolean;
   distributionCounts: Record<string, number>;
-  tta: { status: string } | null;
+  tta: { status: string; authorizedAt?: string; authorityId?: string; signatureValid?: boolean } | null;
   centreConnectivity: Record<string, number>;
+  connectivitySources?: { HEARTBEAT: number; SIMULATION: number; NONE: number };
+  latestConnectivitySnapshot?: {
+    snapshotAt: string;
+    snapshotSeed: string | null;
+    online: number;
+    offline: number;
+    unknown: number;
+    liveHeartbeatCount: number;
+    simulationCount: number;
+  } | null;
+  examCentresCount?: number;
+  generatedPapersCount?: number;
+  validatedFairnessCount?: number;
+  releasedCentresCount?: number;
+  releaseChannels?: { ONLINE_API: number; OFFLINE_SMS_COMPACT: number };
+  acknowledgementsCount?: number;
+  studentStats?: {
+    enrolledCount: number;
+    submittedAttemptsCount: number;
+    publishedResultsCount: number;
+  };
 }
 
 interface FairnessRow {
@@ -319,6 +341,13 @@ export default function TrusteeExamDetailPage() {
             </ActionButton>
           )}
           {iHaveApproved && <StatusPill tone="success" label="YOU SIGNED THIS COMMITMENT" />}
+          <ActionButton
+            variant="secondary"
+            disabled={busy}
+            onClick={() => runPostAction(`/api/v1/exams/${exam.id}/connectivity`, "Capture connectivity snapshot")}
+          >
+            Snapshot centre connectivity
+          </ActionButton>
           {(resultsSummary?.submittedAttempts ?? 0) > 0 && (
             <ActionButton
               variant="secondary"
@@ -346,24 +375,51 @@ export default function TrusteeExamDetailPage() {
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <MetricTile
-          label="Assigned Centres"
-          value={`${exam._count.examCentres}/500`}
-          hint={`Connectivity: ${readiness?.centreConnectivity?.ONLINE ?? 0} ON / ${readiness?.centreConnectivity?.OFFLINE ?? 0} OFF`}
+          label="National Centres"
+          value={`${readiness?.examCentresCount ?? exam._count.examCentres}/500`}
+          hint={`Connected: ${readiness?.centreConnectivity?.ONLINE ?? 0} · Offline: ${readiness?.centreConnectivity?.OFFLINE ?? 0}`}
         />
         <MetricTile
-          label="Generated Papers"
-          value={exam._count.papers}
-          hint={`${exam.questionCount} Qs/paper · ${exam.questionsPerTopic}/topic · ≤${exam.maxQuestionsPerSetter}/setter`}
+          label="Generated & Validated"
+          value={`${readiness?.generatedPapersCount ?? exam._count.papers}/500`}
+          hint={`${readiness?.validatedFairnessCount ?? 0}/3 IRT levels passed (≤${exam.fairnessThreshold})`}
         />
         <MetricTile
-          label="Trustee Quorum"
-          value={`${readiness?.approvalCount ?? 0}/${readiness?.requiredApprovals ?? exam.requiredTrusteeApprovals}`}
+          label="Distribution Progress"
+          value={`${Object.values(readiness?.distributionCounts ?? {}).reduce((a, b) => a + b, 0)}/500`}
+          hint={`Verified: ${readiness?.distributionCounts?.VERIFIED ?? 0} · Downloaded: ${readiness?.distributionCounts?.DOWNLOADED ?? 0} · Avail: ${readiness?.distributionCounts?.AVAILABLE ?? 0}`}
+        />
+        <MetricTile
+          label="Trustee Quorum & TTA"
+          value={`${readiness?.approvalCount ?? 0}/${readiness?.requiredApprovals ?? exam.requiredTrusteeApprovals} · ${readiness?.tta ? readiness.tta.status : "LOCKED"}`}
           hint={readiness?.commitmentVerification?.verified ? "Ed25519 manifest verified" : "Awaiting freeze commitment"}
         />
+      </div>
+
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <MetricTile
-          label="Participation"
-          value={resultsSummary?.enrolledCount ?? 0}
-          hint={`${resultsSummary?.submittedAttempts ?? 0} submitted · ${resultsSummary?.publishedCount ?? 0} published`}
+          label="Connectivity Source"
+          value={`${readiness?.connectivitySources?.HEARTBEAT ?? 0} Live / ${readiness?.connectivitySources?.SIMULATION ?? 0} Sim`}
+          hint={
+            readiness?.latestConnectivitySnapshot
+              ? `Snapshot: ${readiness.latestConnectivitySnapshot.online} ON / ${readiness.latestConnectivitySnapshot.offline} OFF`
+              : `No exam snapshot captured yet (${readiness?.connectivitySources?.NONE ?? 0} unknown)`
+          }
+        />
+        <MetricTile
+          label="Release Envelopes"
+          value={`${readiness?.releasedCentresCount ?? 0}/500`}
+          hint={`API: ${readiness?.releaseChannels?.ONLINE_API ?? 0} · SMS ≤200B: ${readiness?.releaseChannels?.OFFLINE_SMS_COMPACT ?? 0}`}
+        />
+        <MetricTile
+          label="Centre Acknowledgements"
+          value={readiness?.acknowledgementsCount ?? 0}
+          hint="Verified unlock / print receipts"
+        />
+        <MetricTile
+          label="Student Participation"
+          value={readiness?.studentStats?.enrolledCount ?? resultsSummary?.enrolledCount ?? 0}
+          hint={`${readiness?.studentStats?.submittedAttemptsCount ?? resultsSummary?.submittedAttempts ?? 0} submitted · ${readiness?.studentStats?.publishedResultsCount ?? resultsSummary?.publishedCount ?? 0} published`}
         />
       </div>
 

@@ -108,24 +108,44 @@ export async function POST(req: NextRequest) {
       return apiError(422, "INVALID_REGISTRATION_WINDOW", "registrationOpenAt must precede registrationCloseAt", requestId);
     }
 
-    const exam = await prisma.exam.create({
-      data: {
-        name: parsed.data.name,
-        description: parsed.data.description ?? null,
-        deliveryMode: parsed.data.deliveryMode,
-        registrationOpenAt: registrationOpenAt ?? null,
-        registrationCloseAt: registrationCloseAt ?? null,
-        generationStartAt: generationStartAt ?? new Date(releaseTime.getTime() - 3 * 3600_000),
-        distributionDeadline: distributionDeadline ?? new Date(releaseTime.getTime() - 30 * 60_000),
-        releaseTime,
-        startTime,
-        endTime,
-        durationMinutes: parsed.data.durationMinutes,
-        fairnessThreshold: parsed.data.fairnessThreshold,
-        requiredTrusteeApprovals: parsed.data.requiredTrusteeApprovals,
-        createdBy: actor.id,
-        status: "DRAFT",
-      },
+    const { exam, assignedCentresCount } = await prisma.$transaction(async (tx) => {
+      const created = await tx.exam.create({
+        data: {
+          name: parsed.data.name,
+          description: parsed.data.description ?? null,
+          deliveryMode: parsed.data.deliveryMode,
+          registrationOpenAt: registrationOpenAt ?? null,
+          registrationCloseAt: registrationCloseAt ?? null,
+          generationStartAt: generationStartAt ?? new Date(releaseTime.getTime() - 3 * 3600_000),
+          distributionDeadline: distributionDeadline ?? new Date(releaseTime.getTime() - 30 * 60_000),
+          releaseTime,
+          startTime,
+          endTime,
+          durationMinutes: parsed.data.durationMinutes,
+          fairnessThreshold: parsed.data.fairnessThreshold,
+          requiredTrusteeApprovals: parsed.data.requiredTrusteeApprovals,
+          createdBy: actor.id,
+          status: "DRAFT",
+        },
+      });
+
+      const activeCentres = await tx.centre.findMany({
+        where: { status: "ACTIVE" },
+        select: { id: true },
+      });
+
+      if (activeCentres.length > 0) {
+        await tx.examCentre.createMany({
+          data: activeCentres.map((c) => ({
+            examId: created.id,
+            centreId: c.id,
+            assignmentStatus: "ASSIGNED",
+          })),
+          skipDuplicates: true,
+        });
+      }
+
+      return { exam: created, assignedCentresCount: activeCentres.length };
     });
 
     await recordAuditEvent({
@@ -136,9 +156,13 @@ export async function POST(req: NextRequest) {
       resourceType: "Exam",
       resourceId: exam.id,
       outcome: "ALLOWED",
+      metadata: {
+        assignedCentresCount,
+        deliveryMode: exam.deliveryMode,
+      },
     });
 
-    return NextResponse.json(exam, { status: 201 });
+    return NextResponse.json({ ...exam, assignedCentresCount }, { status: 201 });
   } catch (err) {
     return handleApiError(err, requestId);
   }

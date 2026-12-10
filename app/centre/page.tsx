@@ -20,6 +20,8 @@ interface CentreInfo {
   name: string;
   registeredLocation: string;
   connectivityStatus: string;
+  effectiveConnectivityStatus?: string;
+  connectivitySource?: string | null;
   keyVersion: number;
 }
 
@@ -68,7 +70,8 @@ export default function CentrePortalPage() {
     fetch("/api/v1/centres/me")
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
-        if (d?.centre) setCentre(d.centre);
+        const record = d?.centre ?? (d?.id ? d : null);
+        if (record) setCentre(record);
       })
       .catch(() => undefined);
 
@@ -189,9 +192,13 @@ export default function CentrePortalPage() {
   return (
     <div className="space-y-8">
       <PageHeader
-        badge={centre ? `${centre.code} · ${centre.connectivityStatus}` : "Centre console"}
+        badge={
+          centre
+            ? `${centre.code} · ${centre.effectiveConnectivityStatus ?? centre.connectivityStatus}${centre.connectivitySource ? ` (${centre.connectivitySource})` : ""}`
+            : "Centre console"
+        }
         title={centre ? centre.name : "Examination centre operations"}
-        description="Inspect assigned encrypted packages ahead of T, verify print copy allocations from live enrolments, request authorised release at T, and manage candidate attendance."
+        description="Participate in the unified national examination regardless of centre connectivity: pre-download encrypted packages before cutoff, verify print allocations, and unlock at T via API (connected) or ≤200-byte offline token."
         actions={
           <div className="flex flex-wrap gap-2">
             <ActionButton variant="secondary" onClick={handleHeartbeat}>
@@ -245,9 +252,15 @@ export default function CentrePortalPage() {
             <ActionButton
               variant="primary"
               disabled={!selectedExamId}
-              onClick={() => handleRequestRelease("ONLINE_API")}
+              onClick={() =>
+                handleRequestRelease(
+                  (centre?.effectiveConnectivityStatus ?? centre?.connectivityStatus) === "OFFLINE"
+                    ? "OFFLINE_SMS_COMPACT"
+                    : "ONLINE_API"
+                )
+              }
             >
-              Request release payload
+              Request release ({(centre?.effectiveConnectivityStatus ?? centre?.connectivityStatus) === "OFFLINE" ? "Offline ≤200B SMS" : "Online API"})
             </ActionButton>
           </div>
         }

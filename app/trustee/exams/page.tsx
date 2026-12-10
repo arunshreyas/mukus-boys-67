@@ -144,7 +144,10 @@ export default function TrusteeExamsPage() {
       }
       setName("");
       setDescription("");
-      setFeedback({ tone: "success", message: `Examination created (${d.id}).` });
+      setFeedback({
+        tone: "success",
+        message: `National examination created (${d.id}) with ${d.assignedCentresCount ?? 500} active centres assigned.`,
+      });
       await loadExams();
     } finally {
       setBusy(false);
@@ -217,8 +220,8 @@ export default function TrusteeExamsPage() {
     <div className="space-y-8">
       <PageHeader
         badge="Lifecycle & scheduling"
-        title="Examination management"
-        description="Configure UTC release and sitting windows, enforce invariant generation constraints (90 questions · 9/topic · <=6/setter · spread <=0.5), assign 500 centres, and control lifecycle transitions."
+        title="National examination management"
+        description="Schedule one unified examination across all 500 centres (90 questions · 9/topic · <=6/setter · spread <=0.5). Connected (400) and disconnected (100) centres share the same paper batch, commitment, and release gate."
         actions={
           <div className="flex gap-2">
             <ActionButton
@@ -240,8 +243,8 @@ export default function TrusteeExamsPage() {
       {feedback && <FeedbackBanner tone={feedback.tone} message={feedback.message} />}
 
       <Panel
-        title="Schedule new examination"
-        subtitle={`Inputs use your local time zone (${timeZoneLabel}) and convert to authoritative UTC timestamps. Enforces release ≤ start < end.`}
+        title="Schedule national examination"
+        subtitle={`All 500 centres are assigned automatically. Inputs use your local time zone (${timeZoneLabel}) and convert to UTC. Enforces release ≤ start < end.`}
       >
         <form onSubmit={handleCreate} className="space-y-4">
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
@@ -256,14 +259,14 @@ export default function TrusteeExamsPage() {
               />
             </div>
             <div>
-              <FieldLabel htmlFor="ex-mode">Delivery mode</FieldLabel>
+              <FieldLabel htmlFor="ex-mode">Candidate delivery mode</FieldLabel>
               <SelectInput
                 id="ex-mode"
                 value={deliveryMode}
                 onChange={(e) => setDeliveryMode(e.target.value as "PHYSICAL" | "DIGITAL")}
               >
-                <option value="PHYSICAL">PHYSICAL (Centres print papers)</option>
-                <option value="DIGITAL">DIGITAL (Online exam portal)</option>
+                <option value="PHYSICAL">PHYSICAL — 500 centres print papers (API + SMS unlock)</option>
+                <option value="DIGITAL">DIGITAL — Online candidate portal (independent of centre network)</option>
               </SelectInput>
             </div>
           </div>

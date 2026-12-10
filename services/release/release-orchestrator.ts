@@ -17,6 +17,7 @@ import {
   simulateSmsDelivery,
 } from "@/services/release/compact-payload";
 import { createSecurityIncident } from "@/services/incidents/incident-service";
+import { deriveEffectiveConnectivityStatus } from "@/services/centres/connectivity";
 
 export class ReleaseError extends Error {
   readonly status: 403 | 404 | 409 | 422;
@@ -211,9 +212,10 @@ export async function authorizeCentreRelease(params: {
     );
   }
 
+  const effectiveConnectivityStatus = deriveEffectiveConnectivityStatus(centre);
   const channel: ReleaseChannel =
     params.channel ??
-    (centre.connectivityStatus === "OFFLINE"
+    (effectiveConnectivityStatus === "OFFLINE"
       ? "OFFLINE_SMS_COMPACT"
       : "ONLINE_API");
 
@@ -259,6 +261,8 @@ export async function authorizeCentreRelease(params: {
           approvalCount,
           ttaAuthorizationId: authorization.id,
           payloadSizeBytes: encoded.metrics.totalTransmittedBytes,
+          effectiveConnectivityStatus,
+          connectivitySource: centre.connectivitySource,
         },
       },
     });
@@ -274,6 +278,8 @@ export async function authorizeCentreRelease(params: {
     metadata: {
       channel,
       payloadSizeBytes: encoded.metrics.totalTransmittedBytes,
+      effectiveConnectivityStatus,
+      connectivitySource: centre.connectivitySource,
     },
   });
 

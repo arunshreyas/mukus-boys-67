@@ -176,13 +176,13 @@ export default function StudentExamsDiscoveryPage() {
             {filteredAvailable.length === 0 ? (
               <EmptyState
                 title="No examinations available"
-                description="Check back once administrators schedule an upcoming examination window."
+                description="Check back once trustees schedule an upcoming national examination window."
               />
             ) : (
               <div className="space-y-3">
                 {filteredAvailable.map((ex) => {
-                  const allowDigital = ex.deliveryMode === "DIGITAL" || ex.deliveryMode === "HYBRID";
-                  const allowPhysical = ex.deliveryMode === "PHYSICAL" || ex.deliveryMode === "HYBRID";
+                  const allowDigital = ex.deliveryMode === "DIGITAL";
+                  const allowPhysical = ex.deliveryMode === "PHYSICAL";
                   return (
                     <div
                       key={ex.id}

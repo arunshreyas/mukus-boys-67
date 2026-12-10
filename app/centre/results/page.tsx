@@ -82,7 +82,7 @@ function CentreResultsContent() {
       tone: d.errorCount > 0 ? "info" : "success",
       message: dryRun
         ? `Dry-run validated: ${d.validCount} valid, ${d.errorCount} errors.`
-        : `Imported ${d.persistedCount} physical results (${d.errorCount} errors). Pending ADMIN publication.`,
+        : `Imported ${d.persistedCount} physical results (${d.errorCount} errors). Pending TRUSTEE publication.`,
     });
     if (!dryRun) {
       await loadResults(selectedExamId);
@@ -94,7 +94,7 @@ function CentreResultsContent() {
       <PageHeader
         badge="Physical submission"
         title="Physical examination results & batches"
-        description="Submit CSV score batches for physical-mode candidates allocated to your centre. Scores stay PENDING_REVIEW until explicitly published by an administrator."
+        description="Submit CSV score batches for physical-mode candidates allocated to your centre. Scores stay PENDING_REVIEW until explicitly published by a trustee."
       />
 
       {feedback && <FeedbackBanner tone={feedback.tone} message={feedback.message} />}

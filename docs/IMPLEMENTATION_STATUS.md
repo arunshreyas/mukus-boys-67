@@ -4,7 +4,8 @@
 **Last Updated:** 2026-12-10
 
 ## 1. Governance & Product Architecture
-Secured operates under a **five-role consolidated governance model** (`TRUSTEE`, `SETTER`, `CENTRE_OPERATOR`, `INVESTIGATOR`, `STUDENT`):
+Secured operates under a **Unified National Examination + Five-Trustee Governance model** (`TRUSTEE`, `SETTER`, `CENTRE_OPERATOR`, `INVESTIGATOR`, `STUDENT`):
+- **One National Examination Across All 500 Centres:** Every newly scheduled `Exam` immediately assigns all `500` centres (`400` connected + `100` disconnected), generates `500` variants in one batch, validates IRT fairness across all `500` together, freezes one `AssignmentCommitment`, distributes encrypted packages to all `500`, and releases at `T` via `ONLINE_API` (connected) or `OFFLINE_SMS_COMPACT` (`<= 200` bytes, disconnected). Centre connectivity never partitions exams, fairness checks, or student eligibility (`ExamMode` stays strictly independent of network connectivity, and live `HEARTBEAT` telemetry stays distinct from `SIMULATION`).
 - The standalone `ADMIN` application role is **retired** (`ROLE_PERMISSIONS.ADMIN = []`, `assertActiveIdentity` throws `403 LEGACY_ADMIN_RETIRED`, legacy `admin@ghostpaper.local` is `DISABLED`) while `UserRole.ADMIN` stays in the DB enum solely for read-only historical `AuditLog` compatibility.
 - Operational examination governance (scheduling, generation, validation, freezing, encryption, distribution, results publication, non-trustee staff provisioning, and monitoring) is unified into `/trustee/*`, with compatibility `redirect()` stubs on `/admin/*`.
 - Cryptographic release remains dual-gated by **3-of-5 independent `TRUSTEE` Shamir approvals** plus **Independent Trusted-Time Authority (`TTA`) clearance at $T$**.

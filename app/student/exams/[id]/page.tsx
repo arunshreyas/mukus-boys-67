@@ -190,8 +190,8 @@ export default function StudentExamDetailPage() {
               </dl>
 
               {!details.enrollment && (
-                <div className="mt-5 pt-4 border-t border-[#27272A] flex flex-wrap gap-2">
-                  {(details.deliveryMode === "DIGITAL" || details.deliveryMode === "HYBRID") && (
+                <div className="mt-5 pt-4 border-t border-[#27272A] flex flex-wrap items-center gap-3">
+                  {details.deliveryMode === "DIGITAL" && (
                     <ActionButton
                       variant="primary"
                       disabled={!details.registrationOpen || enrolling}
@@ -200,7 +200,7 @@ export default function StudentExamDetailPage() {
                       Enroll Digital
                     </ActionButton>
                   )}
-                  {(details.deliveryMode === "PHYSICAL" || details.deliveryMode === "HYBRID") && (
+                  {details.deliveryMode === "PHYSICAL" && (
                     <ActionButton
                       variant="secondary"
                       disabled={!details.registrationOpen || enrolling}
@@ -209,6 +209,9 @@ export default function StudentExamDetailPage() {
                       Enroll Physical
                     </ActionButton>
                   )}
+                  <span className="text-[12px] text-[#71717A]">
+                    Your enrolment binds you to this unified national examination regardless of your allocated centre&apos;s network connectivity.
+                  </span>
                 </div>
               )}
             </Panel>

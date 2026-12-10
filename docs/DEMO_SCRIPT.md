@@ -9,27 +9,28 @@ Verify tests and live database state before presenting:
 npm test
 npm run users:validate
 npm run platform:e2e
+npm run unified:e2e
 npm run dev
 ```
 Open `http://localhost:3000`.
 
 ---
 
-## Live Demo Flow (Consolidated Five-Trustee Architecture)
+## Live Demo Flow (Unified National Examination + Five-Trustee Governance)
 1. **Landing & Authentication (`/`)**:
    - Sign in with any of the **5 provisioned Trustee accounts** (`kalpana@gmail.com`, `mukubaby@yahoo.com`, `saurabh_coolboy@hotmail.com`, `avinash_vimal@gmail.com`, `rmm_bolona@zohomail.com`).
    - `/portal` immediately opens the unified **`/trustee`** Governance Control Centre. Legacy `/admin/*` URLs redirect safely to `/trustee/*` without granting extra privileges.
-2. **Overview & Schedule (`/trustee` → `/trustee/exams`)**:
-   - Click **Schedule examination**, set local date/time (displayed with your browser timezone and converted to UTC), mode (`DIGITAL` or `PHYSICAL`), and duration.
-   - Click into `/trustee/exams/[id]` — the single central cockpit for the entire lifecycle.
+2. **Schedule ONE National Exam (`/trustee` → `/trustee/exams`)**:
+   - Click **Schedule national examination**, set local date/time (e.g., 25th at `09:00` release, `09:30–12:30` sitting, `180` mins).
+   - Creating the exam **automatically binds all `500` active centres (`400` connected + `100` disconnected)** to that single exam ID — no separate online/offline exams are created.
+   - Open `/trustee/exams/[id]` — notice the cockpit displays `500` centres, `Live HB vs Simulation` connectivity source counts, distribution progress, `3-of-5` quorum, `TTA` gate, `ONLINE_API` vs `OFFLINE_SMS_COMPACT` release channels, and acknowledgements.
 3. **Generate, Validate & Freeze (`/trustee/exams/[id]` or `/trustee/generation`)**:
-   - **Assign 500 centres** → **Generate & optimise 500 papers** (`90` unique MCQs/paper, `9`/topic, `≤ 6`/setter) → **Run independent validator** (spread $\le 0.5$ at $\theta \in \{-1, 0, +1\}$) → **Freeze & sign commitment** (SHA-256 + Ed25519).
-4. **Encrypt, Distribute & Quorum Gate (`/trustee/release` & `/trustee/approvals`)**:
-   - **Encrypt 500 packages** (`FROZEN → ENCRYPTED`) → **Distribute to 500 centres** (`ENCRYPTED → DISTRIBUTED`).
-   - Point out the **Release prerequisites & blockers** panel: even the trustee who created and encrypted the exam **cannot** release it alone.
+   - **Generate & optimise 500 papers** (`90` unique MCQs/paper, `9`/topic, `≤ 6`/setter) → **Run independent validator** (fairness spread $\le 0.5$ across ALL `500` papers together at $\theta \in \{-1, 0, +1\}$) → **Freeze & sign commitment** (SHA-256 + Ed25519).
+4. **Encrypt, Distribute & Unified Quorum Gate (`/trustee/release` & `/trustee/approvals`)**:
+   - **Encrypt 500 packages** (`FROZEN → ENCRYPTED`) → **Distribute to 500 centres** (`ENCRYPTED → DISTRIBUTED`) before `T - 30m` so both connected and subsequently disconnected centres cache packages beforehand.
    - Submit **1** vote (**Sign & approve release**), then switch to 2 more Trustee accounts so quorum reaches **3/5**, and verify Trusted-Time Authority clearance at `t >= T`.
-5. **Offline Centre Delivery (`/centre/offline`) & Online Student Exam (`/student`)**:
-   - Show the `163`-byte `GP1:` offline unlock payload & printable 90-question paper without answer keys.
-   - Show a `STUDENT` account completing onboarding (`Student ID / Roll Number`), enrolling on `/student/exams`, checking admit card & waiting room (`/student/exams/[id]`), answering & submitting in `/student/exam`, publishing results from `/trustee/results`, and inspecting topic breakdowns in `/student/results`.
+5. **Two Release Delivery Mechanisms (`/centre` & `/centre/offline`) + Student Enrolment (`/student`)**:
+   - At `T`, connected centres request `ONLINE_API` release while disconnected centres receive the **`163`-byte `GP1:`** compact SMS token (`<= 200` bytes) and decrypt locally in `/centre/offline` — **both for the exact same `examId` and frozen commitment**.
+   - Show a `STUDENT` account enrolling in the same national examination on `/student/exams` regardless of centre connectivity.
 6. **Observability & Forensics (`/trustee/request-logs`, `/trustee/audit-logs`, `/investigator`)**:
    - Show HTTP traffic (`ApiRequestLog`), tamper-evident SHA-256 `AuditLog` hash chain (`44+` verified entries including preserved historical `ADMIN` events), and `/investigator/leaks` attribution.

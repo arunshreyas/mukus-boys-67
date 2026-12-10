@@ -6,6 +6,7 @@ import { handleApiError } from "@/lib/validation/api";
 import { startRequestTelemetry } from "@/lib/audit/request-logger";
 import { verifyExamCommitment } from "@/services/commitments/assignment-commitment";
 import { verifyTrustedTimeAuthorizationRecord } from "@/services/time-authority/tta-service";
+import { getConnectivityStats } from "@/services/centres/connectivity";
 
 export async function GET(
   req: Request,
@@ -64,18 +65,69 @@ export async function GET(
       );
     }
 
-    const [distGrouped, connectivityGrouped, releaseEnvelopeCount] = await Promise.all([
+    const [
+      distGrouped,
+      connectivityStats,
+      releaseEnvelopeCount,
+      releaseChannelGrouped,
+      acknowledgementsCount,
+      examCentresCount,
+      generatedPapersCount,
+      validatedFairnessCount,
+      latestSnapshotHeader,
+      enrolledCount,
+      submittedAttemptsCount,
+      publishedResultsCount,
+    ] = await Promise.all([
       prisma.paperDistribution.groupBy({
         by: ["status"],
         where: { examId },
         _count: { _all: true },
       }),
-      prisma.centre.groupBy({
-        by: ["connectivityStatus"],
+      getConnectivityStats(),
+      prisma.releaseEnvelope.count({ where: { examId } }),
+      prisma.releaseEnvelope.groupBy({
+        by: ["channel"],
+        where: { examId },
         _count: { _all: true },
       }),
-      prisma.releaseEnvelope.count({ where: { examId } }),
+      prisma.centreReleaseReceipt.count({ where: { examId } }),
+      prisma.examCentre.count({ where: { examId } }),
+      prisma.paper.count({ where: { examId } }),
+      exam.activeGenerationRunId
+        ? prisma.fairnessReport.count({
+            where: {
+              generationRunId: exam.activeGenerationRunId,
+              passed: true,
+            },
+          })
+        : Promise.resolve(0),
+      prisma.examConnectivitySnapshot.findFirst({
+        where: { examId },
+        orderBy: { snapshotAt: "desc" },
+        select: { snapshotAt: true, snapshotSeed: true },
+      }),
+      prisma.examEnrollment.count({
+        where: { examId, enrollmentStatus: { not: "CANCELLED" } },
+      }),
+      prisma.examAttempt.count({
+        where: {
+          examId,
+          attemptStatus: { in: ["SUBMITTED", "AUTO_SUBMITTED", "EVALUATED"] },
+        },
+      }),
+      prisma.examResult.count({
+        where: { examId, publicationStatus: "PUBLISHED" },
+      }),
     ]);
+
+    const snapshotSummary = latestSnapshotHeader
+      ? await prisma.examConnectivitySnapshot.groupBy({
+          by: ["connectivityStatus", "connectivitySource"],
+          where: { examId, snapshotAt: latestSnapshotHeader.snapshotAt },
+          _count: { _all: true },
+        })
+      : [];
 
     const url = new URL(req.url);
     const deepVerify = url.searchParams.get("deepVerify") === "true";
@@ -174,10 +226,50 @@ export async function GET(
       distributionCounts: Object.fromEntries(
         distGrouped.map((d) => [d.status, d._count._all])
       ),
-      centreConnectivity: Object.fromEntries(
-        connectivityGrouped.map((c) => [c.connectivityStatus, c._count._all])
-      ),
+      centreConnectivity: {
+        ONLINE: connectivityStats.online,
+        OFFLINE: connectivityStats.offline,
+        UNKNOWN: connectivityStats.unknown,
+        total: connectivityStats.total,
+      },
+      connectivitySources: connectivityStats.bySource,
+      latestConnectivitySnapshot: latestSnapshotHeader
+        ? {
+            snapshotAt: latestSnapshotHeader.snapshotAt,
+            snapshotSeed: latestSnapshotHeader.snapshotSeed,
+            online: snapshotSummary
+              .filter((s) => s.connectivityStatus === "ONLINE")
+              .reduce((a, b) => a + b._count._all, 0),
+            offline: snapshotSummary
+              .filter((s) => s.connectivityStatus === "OFFLINE")
+              .reduce((a, b) => a + b._count._all, 0),
+            unknown: snapshotSummary
+              .filter((s) => s.connectivityStatus === "UNKNOWN")
+              .reduce((a, b) => a + b._count._all, 0),
+            liveHeartbeatCount: snapshotSummary
+              .filter((s) => s.connectivitySource === "HEARTBEAT")
+              .reduce((a, b) => a + b._count._all, 0),
+            simulationCount: snapshotSummary
+              .filter((s) => s.connectivitySource === "SIMULATION")
+              .reduce((a, b) => a + b._count._all, 0),
+          }
+        : null,
+      examCentresCount,
+      generatedPapersCount,
+      validatedFairnessCount,
       releasedCentresCount: releaseEnvelopeCount,
+      releaseChannels: {
+        ONLINE_API:
+          releaseChannelGrouped.find((r) => r.channel === "ONLINE_API")?._count._all ?? 0,
+        OFFLINE_SMS_COMPACT:
+          releaseChannelGrouped.find((r) => r.channel === "OFFLINE_SMS_COMPACT")?._count._all ?? 0,
+      },
+      acknowledgementsCount,
+      studentStats: {
+        enrolledCount,
+        submittedAttemptsCount,
+        publishedResultsCount,
+      },
       blockers,
       readyToRelease: blockers.length === 0,
       requestId,

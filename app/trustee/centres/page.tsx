@@ -31,6 +31,11 @@ interface CentreStats {
   online: number;
   offline: number;
   unknown: number;
+  bySource?: {
+    HEARTBEAT: number;
+    SIMULATION: number;
+    NONE: number;
+  };
 }
 
 export default function TrusteeCentresPage() {
@@ -102,10 +107,18 @@ export default function TrusteeCentresPage() {
       {feedback && <FeedbackBanner tone={feedback.tone} message={feedback.message} />}
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <MetricTile label="Total Centres" value={stats?.total ?? 500} hint="CTR-001 through CTR-500" />
-        <MetricTile label="Online Centres" value={stats?.online ?? "—"} hint="Standard API delivery" />
-        <MetricTile label="Offline Centres" value={stats?.offline ?? "—"} hint="<=200B compact release" />
-        <MetricTile label="Unknown State" value={stats?.unknown ?? "—"} hint="Awaiting heartbeat / sim" />
+        <MetricTile
+          label="Total Centres"
+          value={stats?.total ?? 500}
+          hint={
+            stats?.bySource
+              ? `Live HB: ${stats.bySource.HEARTBEAT} · Sim: ${stats.bySource.SIMULATION}`
+              : "CTR-001 through CTR-500"
+          }
+        />
+        <MetricTile label="Online Centres" value={stats?.online ?? "—"} hint="Authenticated API release channel" />
+        <MetricTile label="Offline Centres" value={stats?.offline ?? "—"} hint="Compact ≤200B SMS release channel" />
+        <MetricTile label="Unknown State" value={stats?.unknown ?? "—"} hint="Awaiting heartbeat / simulation" />
       </div>
 
       <Panel

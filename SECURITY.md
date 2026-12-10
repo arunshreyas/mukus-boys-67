@@ -75,6 +75,7 @@ GHOST PAPER (`secured`) enforces:
    - Reconstruct $K_{\text{trustee}}$ from $\ge 3$ valid trustee shares.
    - Request $K_{\text{time}}$ from `TTA` (succeeds iff `now >= releaseTime`).
    - Compute $K_{\text{release},c}$ for the authorised centre $c$.
+   - Deliver under the same policy via two connectivity-aware mechanisms (completely independent of `ExamMode` `PHYSICAL`/`DIGITAL`): `ONLINE_API` when `deriveEffectiveConnectivityStatus(centre)` is `ONLINE`/`UNKNOWN`, or `OFFLINE_SMS_COMPACT` (`<= 200` bytes) when `OFFLINE`.
 3. **Compact Offline Payload (`119` bytes binary, `159` bytes Base64url, `163` bytes `GP1:` framed):**
    - Bytes `0`: `0x01` (version)
    - Bytes `1..8`: `SHA256(examId)[0..8]`

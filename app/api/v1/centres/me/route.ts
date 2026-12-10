@@ -4,6 +4,7 @@ import { recordAuditEvent } from "@/lib/audit/audit-log";
 import { requireCentreAccess, requireRole } from "@/lib/auth/auth-service";
 import { prisma } from "@/lib/db/prisma";
 import { apiError, handleApiError } from "@/lib/validation/api";
+import { deriveEffectiveConnectivityStatus } from "@/services/centres/connectivity";
 
 export async function GET() {
   const requestId = crypto.randomUUID();
@@ -37,6 +38,8 @@ export async function GET() {
       return apiError(404, "CENTRE_NOT_FOUND", "Assigned centre not found", requestId);
     }
 
+    const effectiveConnectivityStatus = deriveEffectiveConnectivityStatus(centre);
+
     await recordAuditEvent({
       requestId,
       actorId: actor.id,
@@ -47,7 +50,10 @@ export async function GET() {
       outcome: "ALLOWED",
     });
 
-    return NextResponse.json(centre);
+    return NextResponse.json({
+      ...centre,
+      effectiveConnectivityStatus,
+    });
   } catch (err) {
     await recordAuditEvent({
       requestId,

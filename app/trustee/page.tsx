@@ -47,6 +47,11 @@ interface CentreStats {
   online: number;
   offline: number;
   unknown: number;
+  bySource?: {
+    HEARTBEAT: number;
+    SIMULATION: number;
+    NONE: number;
+  };
 }
 
 interface IncidentRow {
@@ -257,7 +262,15 @@ export default function ConsolidatedTrusteeDashboardPage() {
             <MetricTile
               label="Registered Centres"
               value={centreStats?.total ?? 500}
-              hint={centreStats ? `${centreStats.online} online · ${centreStats.offline} offline` : "500 provisioned centres"}
+              hint={
+                centreStats
+                  ? `${centreStats.online} online · ${centreStats.offline} offline${
+                      centreStats.bySource
+                        ? ` (${centreStats.bySource.HEARTBEAT} live / ${centreStats.bySource.SIMULATION} sim)`
+                        : ""
+                    }`
+                  : "500 provisioned centres"
+              }
             />
             <MetricTile
               label="Pending Your Approval"

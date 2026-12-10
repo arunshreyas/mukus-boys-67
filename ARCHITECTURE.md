@@ -25,6 +25,17 @@ GHOST PAPER is a modular monolith built on **Next.js App Router**, **TypeScript*
 - **Offline Release & Printing (`lib/offline/`, `app/centre/offline/`):** Compact `119`-byte binary / `163`-byte `GP1:` payload, Service Worker + IndexedDB + Web Crypto local decryption, and white-background printable 90-question paper view without answer keys.
 - **Security Incidents (`services/incidents/`):** Automated `SecurityIncident` creation and `INVESTIGATOR`-restricted review/resolution workflow (`TRUSTEE` has read-only incident monitoring).
 
-### Phase 4 & 5 — Student Lifecycle, Consolidated Trustee Governance & Operational Polish
+### Phase 4 & 5 — Student Lifecycle, Consolidated Trustee Governance & Unified National Exam
+- **Unified National Examination Domain Model:** One `Exam` record binds all `500` centres (`ExamCentre`), one `500`-paper generation batch, one IRT fairness check across all `500` papers together ($\theta \in \{-1, 0, +1\}$), one frozen `AssignmentCommitment`, one `3-of-5` trustee quorum, and one `TTA` time boundary. Centre connectivity (`400 ONLINE` / `100 OFFLINE`, explicitly separating live `HEARTBEAT` from `SIMULATION`) determines only the release delivery mechanism (`ONLINE_API` vs `OFFLINE_SMS_COMPACT` `<= 200` bytes) and is strictly independent of `ExamMode` (`PHYSICAL` / `DIGITAL`) and student eligibility.
 - **Student Lifecycle & Evaluation (`services/student/`, `services/evaluation/`):** Candidate onboarding (`StudentProfile`), exam enrolment (`ExamEnrollment`), digital exam sessions & autosave (`ExamAttempt`, `StudentAnswer`), deterministic evaluation, physical CSV grading, and `TRUSTEE`-governed result publication.
-- **Five-Trustee Governance Portal (`/trustee/*`):** Consolidated operational control centre, 3-of-5 release quorum queue, non-trustee provisioning, telemetry (`ApiRequestLog`), and audit log monitoring (`/admin/*` routes retained solely as compatibility redirects with zero standalone `ADMIN` privileges).
+- **Five-Trustee Governance Portal (`/trustee/*`):** Consolidated operational control centre, 3-of-5 release quorum queue, unified exam telemetry (`centreConnectivity`, `connectivitySources`, `releaseChannels`, `acknowledgementsCount`), non-trustee provisioning, and audit log monitoring (`/admin/*` routes retained solely as compatibility redirects with zero standalone `ADMIN` privileges).
+
+```mermaid
+flowchart TD
+  Exam["One National Examination (All 500 Centres)"] --> Gen["T-3h: Unified 500-Paper Generation & IRT Fairness <=0.5"]
+  Gen --> Freeze["Frozen Signed Commitment (SHA-256 + Ed25519)"]
+  Freeze --> Dist["T-30m: Pre-Distribute AES-256-GCM Packages to All 500 Centres"]
+  Dist --> Gate["At T: 3-of-5 Trustee Shamir Quorum + Trusted-Time Authority"]
+  Gate --> Online["400 Connected Centres: ONLINE_API Release"]
+  Gate --> Offline["100 Disconnected Centres: OFFLINE_SMS_COMPACT <=200B Release"]
+```
