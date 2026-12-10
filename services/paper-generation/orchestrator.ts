@@ -7,6 +7,7 @@ import {
   generateAndOptimisePapers,
   GENERATOR_ALGORITHM_VERSION,
 } from "@/services/paper-generation/generator";
+import { syncRosterPapersForExam } from "@/services/candidates/roster-service";
 
 export interface GenerationExecutionResult {
   examId: string;
@@ -193,6 +194,8 @@ export async function executeExamGeneration(params: {
         activeGenerationRunId: run.id,
       },
     });
+
+    await syncRosterPapersForExam(params.examId);
 
     await recordAuditEvent({
       requestId,

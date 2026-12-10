@@ -89,6 +89,44 @@ export function scoreAnswersDeterministic(
   };
 }
 
+async function scorePaperAnswersFromDb(
+  paperId: string,
+  ansByQ: Map<string, string>
+) {
+  const paperQuestions = await prisma.paperQuestion.findMany({
+    where: { paperId },
+    orderBy: { position: "asc" },
+    include: {
+      question: {
+        select: {
+          id: true,
+          topicId: true,
+          version: true,
+          contentFingerprint: true,
+          encryptedAnswerKey: true,
+        },
+      },
+    },
+  });
+
+  const scoringItems = paperQuestions.map((pq) => {
+    const q = pq.question;
+    const keyPayload = decryptAnswerKey(
+      q.encryptedAnswerKey as unknown as EncryptedEnvelope,
+      q.contentFingerprint,
+      q.version
+    );
+    return {
+      questionId: q.id,
+      topicId: q.topicId,
+      correctOptionId: keyPayload.correctOptionId,
+      selectedOption: ansByQ.get(q.id) ?? null,
+    };
+  });
+
+  return scoreAnswersDeterministic(scoringItems);
+}
+
 /**
  * Idempotent server-side evaluation for a submitted digital attempt.
  * Never exposes marking keys to the client; never auto-publishes results.
@@ -136,42 +174,10 @@ export async function evaluateDigitalAttempt(params: {
     );
   }
 
-  const paperQuestions = await prisma.paperQuestion.findMany({
-    where: { paperId: attempt.paperId },
-    orderBy: { position: "asc" },
-    include: {
-      question: {
-        select: {
-          id: true,
-          topicId: true,
-          version: true,
-          contentFingerprint: true,
-          encryptedAnswerKey: true,
-        },
-      },
-    },
-  });
-
   const ansByQ = new Map(
     attempt.answers.map((a) => [a.questionId, a.selectedOption])
   );
-
-  const scoringItems = paperQuestions.map((pq) => {
-    const q = pq.question;
-    const keyPayload = decryptAnswerKey(
-      q.encryptedAnswerKey as unknown as EncryptedEnvelope,
-      q.contentFingerprint,
-      q.version
-    );
-    return {
-      questionId: q.id,
-      topicId: q.topicId,
-      correctOptionId: keyPayload.correctOptionId,
-      selectedOption: ansByQ.get(q.id) ?? null,
-    };
-  });
-
-  const scored = scoreAnswersDeterministic(scoringItems);
+  const scored = await scorePaperAnswersFromDb(attempt.paperId, ansByQ);
 
   const created = await prisma.$transaction(async (tx) => {
     const res = await tx.examResult.create({
@@ -225,6 +231,118 @@ export async function evaluateDigitalAttempt(params: {
     outcome: "ALLOWED",
     metadata: {
       examId: attempt.examId,
+      maxScore: scored.maxScore,
+    },
+  });
+
+  return created;
+}
+
+/**
+ * Idempotent central server-side evaluation for centre-based CandidateAttempt submissions
+ * (handles both live online workstations and synced local-LAN centre submissions).
+ */
+export async function evaluateCandidateAttempt(params: {
+  attemptId: string;
+  actorId?: string;
+  requestId?: string;
+}) {
+  const requestId = params.requestId ?? crypto.randomUUID();
+  const existing = await prisma.candidateResult.findUnique({
+    where: { attemptId: params.attemptId },
+    include: { topicPerformances: true },
+  });
+  if (existing) {
+    return existing;
+  }
+
+  const attempt = await prisma.candidateAttempt.findUnique({
+    where: { id: params.attemptId },
+    include: {
+      answers: { select: { questionId: true, selectedOption: true } },
+    },
+  });
+  if (!attempt) {
+    throw new EvaluationError(404, "ATTEMPT_NOT_FOUND", "Candidate attempt not found");
+  }
+  if (!attempt.paperId) {
+    throw new EvaluationError(409, "PAPER_NOT_ASSIGNED", "Candidate attempt has no assigned paper");
+  }
+  if (attempt.syncStatus === "CONFLICT_FLAGGED") {
+    throw new EvaluationError(
+      409,
+      "ATTEMPT_CONFLICT_FLAGGED",
+      "Cannot auto-evaluate conflicting submission before investigator/trustee review"
+    );
+  }
+  if (
+    attempt.attemptStatus !== "SUBMITTED" &&
+    attempt.attemptStatus !== "AUTO_SUBMITTED" &&
+    attempt.attemptStatus !== "EVALUATED"
+  ) {
+    throw new EvaluationError(
+      409,
+      "ATTEMPT_NOT_SUBMITTED",
+      `Candidate attempt must be submitted before evaluation (status: ${attempt.attemptStatus})`
+    );
+  }
+
+  const ansByQ = new Map(attempt.answers.map((a) => [a.questionId, a.selectedOption]));
+  const scored = await scorePaperAnswersFromDb(attempt.paperId, ansByQ);
+
+  const created = await prisma.$transaction(async (tx) => {
+    const res = await tx.candidateResult.create({
+      data: {
+        attemptId: attempt.id,
+        candidateId: attempt.candidateId,
+        examId: attempt.examId,
+        centreId: attempt.centreId,
+        paperId: attempt.paperId,
+        score: scored.score,
+        maxScore: scored.maxScore,
+        correctCount: scored.correctCount,
+        incorrectCount: scored.incorrectCount,
+        unansweredCount: scored.unansweredCount,
+        percentage: scored.percentage,
+        publicationStatus: "EVALUATED",
+        evaluatedAt: new Date(),
+      },
+    });
+
+    if (scored.topicBreakdown.length > 0) {
+      await tx.candidateTopicPerformance.createMany({
+        data: scored.topicBreakdown.map((t) => ({
+          resultId: res.id,
+          topicId: t.topicId,
+          questionsAttempted: t.questionsAttempted,
+          correctAnswers: t.correctAnswers,
+          incorrectAnswers: t.incorrectAnswers,
+          unansweredQuestions: t.unansweredQuestions,
+          score: t.score,
+          maxScore: t.maxScore,
+        })),
+      });
+    }
+
+    await tx.candidateAttempt.update({
+      where: { id: attempt.id },
+      data: { attemptStatus: "EVALUATED" },
+    });
+
+    return res;
+  });
+
+  await recordAuditEvent({
+    requestId,
+    actorId: params.actorId ?? attempt.candidateId,
+    action: "CANDIDATE_ATTEMPT_EVALUATED",
+    resourceType: "CandidateResult",
+    resourceId: created.id,
+    outcome: "ALLOWED",
+    metadata: {
+      examId: attempt.examId,
+      centreId: attempt.centreId,
+      originChannel: attempt.originChannel,
       maxScore: scored.maxScore,
     },
   });

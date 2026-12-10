@@ -29,6 +29,9 @@ export async function GET(
             examAttempts: true,
             examResults: true,
             physicalResultBatches: true,
+            examCandidates: true,
+            candidateAttempts: true,
+            candidateResults: true,
           },
         },
       },
@@ -48,57 +51,97 @@ export async function GET(
       );
     }
 
-    const [results, publications, submittedAttempts, physicalBatches] = await Promise.all([
-      prisma.examResult.findMany({
-        where: { examId },
-        orderBy: [{ score: "desc" }, { evaluatedAt: "desc" }],
-        take: 100,
-        select: {
-          id: true,
-          score: true,
-          maxScore: true,
-          correctCount: true,
-          incorrectCount: true,
-          unansweredCount: true,
-          evaluationSource: true,
-          publicationStatus: true,
-          evaluatedAt: true,
-          publishedAt: true,
-          student: {
-            select: {
-              name: true,
-              email: true,
-              studentProfile: { select: { registrationCode: true } },
+    const [results, candidateResults, publications, submittedAttempts, submittedCandidateAttempts, physicalBatches] =
+      await Promise.all([
+        prisma.examResult.findMany({
+          where: { examId },
+          orderBy: [{ score: "desc" }, { evaluatedAt: "desc" }],
+          take: 100,
+          select: {
+            id: true,
+            score: true,
+            maxScore: true,
+            correctCount: true,
+            incorrectCount: true,
+            unansweredCount: true,
+            evaluationSource: true,
+            publicationStatus: true,
+            evaluatedAt: true,
+            publishedAt: true,
+            student: {
+              select: {
+                name: true,
+                email: true,
+                studentProfile: { select: { registrationCode: true } },
+              },
             },
           },
-        },
-      }),
-      prisma.resultPublication.findMany({
-        where: { examId },
-        orderBy: { version: "desc" },
-        take: 10,
-      }),
-      prisma.examAttempt.count({
-        where: {
-          examId,
-          attemptStatus: { in: ["SUBMITTED", "AUTO_SUBMITTED", "EVALUATED"] },
-        },
-      }),
-      prisma.physicalResultBatch.findMany({
-        where: { examId },
-        orderBy: { uploadedAt: "desc" },
-        take: 25,
-        include: { centre: { select: { code: true, name: true } } },
-      }),
-    ]);
+        }),
+        prisma.candidateResult.findMany({
+          where: { examId },
+          orderBy: [{ score: "desc" }, { evaluatedAt: "desc" }],
+          take: 200,
+          select: {
+            id: true,
+            score: true,
+            maxScore: true,
+            correctCount: true,
+            incorrectCount: true,
+            unansweredCount: true,
+            percentage: true,
+            publicationStatus: true,
+            evaluatedAt: true,
+            publishedAt: true,
+            candidate: {
+              select: {
+                rollNumber: true,
+                fullName: true,
+                seatNumber: true,
+              },
+            },
+            centre: { select: { code: true, name: true } },
+            attempt: { select: { originChannel: true, syncStatus: true } },
+          },
+        }),
+        prisma.resultPublication.findMany({
+          where: { examId },
+          orderBy: { version: "desc" },
+          take: 10,
+        }),
+        prisma.examAttempt.count({
+          where: {
+            examId,
+            attemptStatus: { in: ["SUBMITTED", "AUTO_SUBMITTED", "EVALUATED"] },
+          },
+        }),
+        prisma.candidateAttempt.count({
+          where: {
+            examId,
+            attemptStatus: { in: ["SUBMITTED", "AUTO_SUBMITTED", "EVALUATED"] },
+          },
+        }),
+        prisma.physicalResultBatch.findMany({
+          where: { examId },
+          orderBy: { uploadedAt: "desc" },
+          take: 25,
+          include: { centre: { select: { code: true, name: true } } },
+        }),
+      ]);
 
-    const publishedCount = results.filter((r) => r.publicationStatus === "PUBLISHED").length;
+    const publishedLegacyCount = results.filter((r) => r.publicationStatus === "PUBLISHED").length;
+    const publishedCandidateCount = candidateResults.filter(
+      (r) => r.publicationStatus === "PUBLISHED"
+    ).length;
+    const combinedScores = [
+      ...results.map((r) => r.score),
+      ...candidateResults.map((r) => r.score),
+    ];
     const avgScore =
-      results.length > 0
-        ? Number((results.reduce((s, r) => s + r.score, 0) / results.length).toFixed(2))
+      combinedScores.length > 0
+        ? Number((combinedScores.reduce((s, v) => s + v, 0) / combinedScores.length).toFixed(2))
         : null;
     const maxScoreObserved =
-      results.length > 0 ? Math.max(...results.map((r) => r.score)) : null;
+      combinedScores.length > 0 ? Math.max(...combinedScores) : null;
 
     await telemetry.log({
       statusCode: 200,
@@ -111,15 +154,20 @@ export async function GET(
     return NextResponse.json({
       exam,
       summary: {
-        enrolledCount: exam._count.examEnrollments,
-        submittedAttempts,
-        totalResults: exam._count.examResults,
-        publishedCount,
-        unpublishedCount: Math.max(0, results.length - publishedCount),
+        enrolledCount: exam._count.examCandidates + exam._count.examEnrollments,
+        registeredCandidatesCount: exam._count.examCandidates,
+        submittedAttempts: submittedCandidateAttempts + submittedAttempts,
+        totalResults: exam._count.candidateResults + exam._count.examResults,
+        publishedCount: publishedCandidateCount + publishedLegacyCount,
+        unpublishedCount: Math.max(
+          0,
+          candidateResults.length + results.length - (publishedCandidateCount + publishedLegacyCount)
+        ),
         averageScore: avgScore,
         highestScore: maxScoreObserved,
         latestPublication: publications[0] ?? null,
       },
+      candidateResults,
       results,
       publications,
       physicalBatches,

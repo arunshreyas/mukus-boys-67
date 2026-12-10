@@ -43,5 +43,5 @@ test("resolveRoleRedirectPath maps five operational roles and retires ADMIN to /
   assert.equal(resolveRoleRedirectPath("CENTRE_OPERATOR"), "/centre");
   assert.equal(resolveRoleRedirectPath("INVESTIGATOR"), "/investigator");
   assert.equal(resolveRoleRedirectPath("SETTER"), "/setter");
-  assert.equal(resolveRoleRedirectPath("STUDENT"), "/student");
+  assert.equal(resolveRoleRedirectPath("STUDENT"), "/terminal");
 });

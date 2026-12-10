@@ -20,7 +20,18 @@ export async function GET(req: Request) {
   try {
     const actor = await requireRole("TRUSTEE");
 
-    const [exams, myApprovals, incidents] = await Promise.all([
+    const [
+      exams,
+      myApprovals,
+      incidents,
+      registeredWorkstations,
+      registeredCandidates,
+      activeSessions,
+      submittedAttempts,
+      pendingOfflineSyncCentres,
+      evaluatedResults,
+      publishedResults,
+    ] = await Promise.all([
       prisma.exam.findMany({
         orderBy: { releaseTime: "asc" },
         select: {
@@ -108,6 +119,17 @@ export async function GET(req: Request) {
           detectedAt: true,
         },
       }),
+      prisma.workstation.count({ where: { registrationStatus: "REGISTERED" } }),
+      prisma.examCandidate.count(),
+      prisma.candidateAttempt.count({ where: { attemptStatus: "IN_PROGRESS" } }),
+      prisma.candidateAttempt.count({
+        where: { attemptStatus: { in: ["SUBMITTED", "AUTO_SUBMITTED", "EVALUATED"] } },
+      }),
+      prisma.centreExamRuntime.count({
+        where: { status: { in: ["PRE_STAGED", "UNLOCKED", "EXAM_ACTIVE", "SYNC_PENDING"] } },
+      }),
+      prisma.candidateResult.count(),
+      prisma.candidateResult.count({ where: { publicationStatus: "PUBLISHED" } }),
     ]);
 
     await telemetry.log({
@@ -136,6 +158,18 @@ export async function GET(req: Request) {
       }),
       myApprovals,
       incidents,
+      infrastructure: {
+        totalCentres: 500,
+        seatsPerCentre: 50,
+        totalSeats: 25_000,
+        registeredWorkstations,
+        registeredCandidates,
+        activeSessions,
+        submittedAttempts,
+        pendingOfflineSyncCentres,
+        evaluatedResults,
+        publishedResults,
+      },
       requestId,
     });
   } catch (err) {

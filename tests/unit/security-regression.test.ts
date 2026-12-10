@@ -53,7 +53,7 @@ test("strict RBAC isolation across all six roles", () => {
   assert.equal(hasPermission("SETTER", "exams:configure"), false);
   assert.equal(hasPermission("SETTER", "release:approve"), false);
 
-  assert.equal(resolveRoleRedirectPath("STUDENT"), "/student");
+  assert.equal(resolveRoleRedirectPath("STUDENT"), "/terminal");
   assert.equal(resolveRoleRedirectPath("INVESTIGATOR"), "/investigator");
 });
 

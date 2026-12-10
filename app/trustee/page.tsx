@@ -54,6 +54,19 @@ interface CentreStats {
   };
 }
 
+interface InfrastructureSummary {
+  totalCentres: number;
+  seatsPerCentre: number;
+  totalSeats: number;
+  registeredWorkstations: number;
+  registeredCandidates: number;
+  activeSessions: number;
+  submittedAttempts: number;
+  pendingOfflineSyncCentres: number;
+  evaluatedResults: number;
+  publishedResults: number;
+}
+
 interface IncidentRow {
   id: string;
   incidentType: string;
@@ -88,6 +101,7 @@ export default function ConsolidatedTrusteeDashboardPage() {
   const [exams, setExams] = useState<ExamRow[]>([]);
   const [governanceExams, setGovernanceExams] = useState<TrusteeExam[]>([]);
   const [centreStats, setCentreStats] = useState<CentreStats | null>(null);
+  const [infrastructure, setInfrastructure] = useState<InfrastructureSummary | null>(null);
   const [incidents, setIncidents] = useState<IncidentRow[]>([]);
   const [requests, setRequests] = useState<RequestLogRow[]>([]);
   const [auditLogs, setAuditLogs] = useState<AuditRow[]>([]);
@@ -111,6 +125,7 @@ export default function ConsolidatedTrusteeDashboardPage() {
         const d = await trRes.json();
         setTrusteeName(d.trustee?.name ?? "");
         setGovernanceExams(d.exams ?? []);
+        setInfrastructure(d.infrastructure ?? null);
       }
       if (exRes.ok) {
         const d = await exRes.json();
@@ -255,16 +270,16 @@ export default function ConsolidatedTrusteeDashboardPage() {
         <>
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
             <MetricTile
-              label="Total / Active Exams"
-              value={`${exams.length} / ${activeCount}`}
-              hint="Full lifecycle state machine"
+              label="Registered Workstations"
+              value={`${infrastructure?.registeredWorkstations?.toLocaleString() ?? "25,000"}`}
+              hint={`${infrastructure?.totalCentres ?? 500} centres × ${infrastructure?.seatsPerCentre ?? 50} seats = ${infrastructure?.totalSeats?.toLocaleString() ?? "25,000"} capacity`}
             />
             <MetricTile
               label="Registered Centres"
               value={centreStats?.total ?? 500}
               hint={
                 centreStats
-                  ? `${centreStats.online} online · ${centreStats.offline} offline${
+                  ? `${centreStats.online} connected · ${centreStats.offline} disconnected${
                       centreStats.bySource
                         ? ` (${centreStats.bySource.HEARTBEAT} live / ${centreStats.bySource.SIMULATION} sim)`
                         : ""
@@ -273,14 +288,14 @@ export default function ConsolidatedTrusteeDashboardPage() {
               }
             />
             <MetricTile
-              label="Pending Your Approval"
-              value={pendingMyApproval.length}
-              hint="Independent 3-of-5 Shamir votes"
+              label="Roster & Live Sessions"
+              value={`${infrastructure?.registeredCandidates ?? 0} / ${infrastructure?.activeSessions ?? 0}`}
+              hint={`${infrastructure?.submittedAttempts ?? 0} submitted · ${infrastructure?.pendingOfflineSyncCentres ?? 0} offline sync pending`}
             />
             <MetricTile
-              label="Security Incidents"
-              value={openIncidents}
-              hint={`${incidents.length} recent alerts`}
+              label="Quorum & Incidents"
+              value={`${pendingMyApproval.length} pending · ${openIncidents} alerts`}
+              hint={`${infrastructure?.publishedResults ?? 0}/${infrastructure?.evaluatedResults ?? 0} results published`}
             />
           </div>
 

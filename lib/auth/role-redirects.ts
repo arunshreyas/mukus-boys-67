@@ -6,7 +6,7 @@ const ROLE_REDIRECT_PATHS: Readonly<Record<UserRole, string>> = {
   TRUSTEE: "/trustee",
   CENTRE_OPERATOR: "/centre",
   INVESTIGATOR: "/investigator",
-  STUDENT: "/student",
+  STUDENT: "/terminal", // Candidates verify at registered centre workstations without Clerk portals
 };
 
 /**

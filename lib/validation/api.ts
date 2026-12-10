@@ -49,7 +49,7 @@ export const linkIdentitySchema = z.object({
 export const createExamSchema = z.object({
   name: z.string().trim().min(3).max(160),
   description: z.string().trim().max(1000).optional(),
-  deliveryMode: z.enum(["DIGITAL", "PHYSICAL"]).default("PHYSICAL"),
+  deliveryMode: z.literal("DIGITAL").default("DIGITAL"),
   registrationOpenAt: z.coerce.date().optional(),
   registrationCloseAt: z.coerce.date().optional(),
   generationStartAt: z.coerce.date().optional(),
@@ -107,6 +107,18 @@ export function apiError(
 export function handleApiError(err: unknown, requestId: string) {
   if (err instanceof AuthError || err instanceof LifecycleError) {
     return apiError(err.status, err.code, err.message, requestId);
+  }
+  if (
+    err instanceof Error &&
+    "status" in err &&
+    "code" in err &&
+    typeof (err as { status: unknown }).status === "number" &&
+    typeof (err as { code: unknown }).code === "string"
+  ) {
+    const domainErr = err as Error & { status: number; code: string };
+    if (domainErr.status >= 400 && domainErr.status < 500) {
+      return apiError(domainErr.status, domainErr.code, domainErr.message, requestId);
+    }
   }
   console.error(`[API:${requestId}] Unexpected error:`, err instanceof Error ? err.message : "unknown");
   return apiError(500, "INTERNAL_ERROR", "Internal server error", requestId);

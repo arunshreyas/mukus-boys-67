@@ -1,4 +1,4 @@
-import { SignInButton, SignUpButton, Show, UserButton } from "@clerk/nextjs";
+import { SignInButton, Show, UserButton } from "@clerk/nextjs";
 import {
   Building2,
   CheckCircle2,
@@ -140,14 +140,12 @@ export default function HomePage() {
           <div className="flex items-center gap-2">
             <Suspense>
               <Show when="signed-out">
-                <SignUpButton mode="modal" forceRedirectUrl="/portal">
-                  <button
-                    type="button"
-                    className="hidden sm:inline-flex items-center justify-center gap-2 px-3.5 py-1.5 rounded-full bg-[#18181B] text-[#FAFAFA] border border-[#27272A] text-[13px] leading-[18px] font-medium hover:bg-[#1F1F23] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FAFAFA] transition-colors cursor-pointer"
-                  >
-                    Student registration
-                  </button>
-                </SignUpButton>
+                <Link
+                  href="/terminal"
+                  className="hidden sm:inline-flex items-center justify-center gap-2 px-3.5 py-1.5 rounded-full bg-[#18181B] text-[#FAFAFA] border border-[#27272A] text-[13px] leading-[18px] font-medium hover:bg-[#1F1F23] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FAFAFA] transition-colors"
+                >
+                  Workstation terminal
+                </Link>
                 <SignInButton mode="modal" forceRedirectUrl="/portal">
                   <button
                     type="button"
@@ -202,14 +200,12 @@ export default function HomePage() {
                       Sign in
                     </button>
                   </SignInButton>
-                  <SignUpButton mode="modal" forceRedirectUrl="/portal">
-                    <button
-                      type="button"
-                      className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-md bg-[#18181B] text-[#FAFAFA] border border-[#27272A] text-[13px] leading-[18px] font-medium hover:bg-[#111113] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FAFAFA] transition-colors cursor-pointer"
-                    >
-                      Register as a student
-                    </button>
-                  </SignUpButton>
+                  <Link
+                    href="/terminal"
+                    className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-md bg-[#18181B] text-[#FAFAFA] border border-[#27272A] text-[13px] leading-[18px] font-medium hover:bg-[#111113] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FAFAFA] transition-colors"
+                  >
+                    Candidate workstation (/terminal)
+                  </Link>
                 </Show>
                 <Show when="signed-in">
                   <Link
@@ -290,7 +286,7 @@ export default function HomePage() {
                 One platform for every stakeholder
               </h2>
               <p className="text-[14px] leading-[20px] text-[#A1A1AA]">
-                Institutional staff sign in via authorised invitations; students can register directly to access their assigned examinations.
+                Authorised institutional staff sign in via invitations; registered candidates take examinations digitally at assigned centre workstations.
               </p>
             </div>
           </div>

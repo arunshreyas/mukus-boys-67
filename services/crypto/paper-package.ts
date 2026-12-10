@@ -718,9 +718,11 @@ export function verifyEncryptedPackageIntegrity(pkg: {
   manifestSignature: string;
   publicKeyFingerprint: string;
   commitmentHash: string;
-}): { valid: boolean; reason?: string } {
-  const signing = resolvePackageSigningKeys();
-  if (pkg.publicKeyFingerprint !== signing.publicKeyFingerprint) {
+}, pinnedPublicKeyPem?: string): { valid: boolean; reason?: string } {
+  const publicKey = crypto.createPublicKey(pinnedPublicKeyPem ?? resolvePackageSigningKeys().publicKeyPem);
+  const publicKeyPem = publicKey.export({ type: "spki", format: "pem" });
+  const fingerprint = crypto.createHash("sha256").update(publicKeyPem).digest("hex");
+  if (pkg.publicKeyFingerprint !== fingerprint) {
     return { valid: false, reason: "UNTRUSTED_PACKAGE_SIGNING_KEY" };
   }
 
@@ -757,7 +759,7 @@ export function verifyEncryptedPackageIntegrity(pkg: {
   const sigValid = crypto.verify(
     null,
     Buffer.from(pkg.manifestHash, "hex"),
-    crypto.createPublicKey(signing.publicKeyPem),
+    publicKey,
     Buffer.from(pkg.manifestSignature, "base64")
   );
   if (!sigValid) {
@@ -787,8 +789,9 @@ export function decryptPaperPackageWithCentreKey(params: {
   };
   centrePrivateKeyPem: string;
   kReleaseCentre: Buffer;
+  packageSigningPublicKeyPem?: string;
 }): PlaintextExamPaperPayload {
-  const integrity = verifyEncryptedPackageIntegrity(params.pkg);
+  const integrity = verifyEncryptedPackageIntegrity(params.pkg, params.packageSigningPublicKeyPem);
   if (!integrity.valid) {
     throw new PackageCryptoError(
       422,

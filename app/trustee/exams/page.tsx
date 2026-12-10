@@ -60,7 +60,6 @@ export default function TrusteeExamsPage() {
 
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
-  const [deliveryMode, setDeliveryMode] = useState<"PHYSICAL" | "DIGITAL">("PHYSICAL");
   const [timeZoneLabel] = useState(() =>
     typeof Intl !== "undefined" ? Intl.DateTimeFormat().resolvedOptions().timeZone : "Local"
   );
@@ -130,7 +129,7 @@ export default function TrusteeExamsPage() {
         body: JSON.stringify({
           name: name.trim(),
           description: description.trim() || undefined,
-          deliveryMode,
+          deliveryMode: "DIGITAL",
           releaseTime: releaseDate.toISOString(),
           startTime: startDate.toISOString(),
           endTime: endDate.toISOString(),
@@ -244,7 +243,7 @@ export default function TrusteeExamsPage() {
 
       <Panel
         title="Schedule national examination"
-        subtitle={`All 500 centres are assigned automatically. Inputs use your local time zone (${timeZoneLabel}) and convert to UTC. Enforces release ≤ start < end.`}
+        subtitle={`One national computer examination across all 500 centres (50 workstations/centre · 25,000 seats). Inputs use ${timeZoneLabel} and convert to UTC.`}
       >
         <form onSubmit={handleCreate} className="space-y-4">
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
@@ -254,20 +253,17 @@ export default function TrusteeExamsPage() {
                 id="ex-name"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                placeholder="All-India Biology Assessment 2026"
+                placeholder="National Entrance Examination 2026"
                 required
               />
             </div>
             <div>
-              <FieldLabel htmlFor="ex-mode">Candidate delivery mode</FieldLabel>
-              <SelectInput
-                id="ex-mode"
-                value={deliveryMode}
-                onChange={(e) => setDeliveryMode(e.target.value as "PHYSICAL" | "DIGITAL")}
-              >
-                <option value="PHYSICAL">PHYSICAL — 500 centres print papers (API + SMS unlock)</option>
-                <option value="DIGITAL">DIGITAL — Online candidate portal (independent of centre network)</option>
-              </SelectInput>
+              <FieldLabel htmlFor="ex-capacity">Fixed centre capacity</FieldLabel>
+              <TextInput
+                id="ex-capacity"
+                value="500 centres × 50 PCs = 25,000 seats"
+                readOnly
+              />
             </div>
           </div>
 

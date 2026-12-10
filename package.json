@@ -24,11 +24,14 @@
     "admin-trustee:e2e": "tsx scripts/e2e-admin-trustee.ts",
     "platform:e2e": "tsx scripts/e2e-platform-smoke.ts",
     "unified:e2e": "tsx scripts/e2e-unified-exam.ts",
+    "centre-exam:e2e": "tsx scripts/e2e-centre-based-exam.ts",
     "students:seed-demo": "tsx scripts/seed-demo-students.ts",
     "centres:simulate": "tsx scripts/centres-simulate.ts",
     "centres:validate": "tsx scripts/centres-validate.ts",
     "centres:stats": "tsx scripts/centres-stats.ts",
     "centres:credentials": "tsx scripts/provision-centre-credentials.ts",
+    "workstations:provision": "tsx scripts/provision-workstations.ts",
+    "centre:local-server": "tsx scripts/centre-local-server.ts",
     "test": "tsx --test tests/**/*.test.ts"
   },
   "dependencies": {
@@ -46,6 +49,8 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@tailwindcss/node": "4.3.3",
+    "@tailwindcss/oxide": "4.3.3",
     "@tailwindcss/turbopack": "4.3.3",
     "@types/he": "^1.2.3",
     "@types/node": "^20",
@@ -53,6 +58,7 @@
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "@types/sanitize-html": "^2.16.2",
+    "esbuild": "0.28.2",
     "eslint": "^10",
     "eslint-config-next": "16.5.1",
     "prisma": "^7.10.1",

@@ -3,16 +3,33 @@
 import React, { Suspense, useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import {
-  ActionButton,
   EmptyState,
-  FeedbackBanner,
   FieldLabel,
   PageHeader,
   Panel,
   SelectInput,
   StatusPill,
-  TextArea,
 } from "@/components/ui/Primitives";
+
+interface RosterRow {
+  id: string;
+  rollNumber: string;
+  fullName: string;
+  seatNumber: number | null;
+  attendanceStatus: string;
+  attempt: { attemptStatus: string; syncStatus: string } | null;
+  result: { score: number; maxScore: number; publicationStatus: string } | null;
+}
+
+interface SyncBatch {
+  id: string;
+  batchId: string;
+  status: string;
+  acceptedCount: number;
+  duplicateCount: number;
+  conflictCount: number;
+  receivedAt: string;
+}
 
 function CentreResultsContent() {
   const sp = useSearchParams();
@@ -20,32 +37,16 @@ function CentreResultsContent() {
 
   const [exams, setExams] = useState<Array<{ id: string; name: string; status: string }>>([]);
   const [selectedExamId, setSelectedExamId] = useState(initialId);
-  const [csvText, setCsvText] = useState(
-    "registrationCode,examId,centreCode,score,maxScore,attendanceStatus"
-  );
-  const [batches, setBatches] = useState<
-    Array<{ id: string; rowCount: number; validCount: number; errorCount: number; status: string; uploadedAt: string }>
-  >([]);
-  const [enrollments, setEnrollments] = useState<
-    Array<{
-      id: string;
-      attendanceStatus: string | null;
-      student: { name: string; studentProfile: { registrationCode: string } | null };
-      result: { score: number; maxScore: number; publicationStatus: string } | null;
-    }>
-  >([]);
-  const [feedback, setFeedback] = useState<{
-    tone: "success" | "error" | "info";
-    message: string;
-  } | null>(null);
+  const [roster, setRoster] = useState<RosterRow[]>([]);
+  const [syncRecords, setSyncRecords] = useState<SyncBatch[]>([]);
 
-  const loadResults = useCallback(async (examId: string) => {
+  const loadData = useCallback(async (examId: string) => {
     if (!examId) return;
-    const res = await fetch(`/api/v1/centres/me/exams/${examId}/results`);
+    const res = await fetch(`/api/v1/centres/me/exams/${examId}/roster`);
     if (res.ok) {
       const d = await res.json();
-      setBatches(d.batches ?? []);
-      setEnrollments(d.enrollments ?? []);
+      setRoster(d.candidates ?? []);
+      setSyncRecords(d.syncRecords ?? []);
     }
   }, []);
 
@@ -53,7 +54,7 @@ function CentreResultsContent() {
     fetch("/api/v1/exams?page=1&pageSize=20")
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
-        const list = d?.items ?? d?.exams ?? [];
+        const list = d?.items ?? [];
         setExams(list);
         setSelectedExamId((prev) => prev || list[0]?.id || "");
       });
@@ -61,49 +62,23 @@ function CentreResultsContent() {
 
   useEffect(() => {
     if (!selectedExamId) return;
-    const t = setTimeout(() => void loadResults(selectedExamId), 0);
+    const t = setTimeout(() => void loadData(selectedExamId), 0);
     return () => clearTimeout(t);
-  }, [selectedExamId, loadResults]);
-
-  async function handleCsvImport(dryRun: boolean) {
-    if (!selectedExamId) return;
-    setFeedback(null);
-    const res = await fetch(`/api/v1/centres/me/exams/${selectedExamId}/results/import`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ csvText, dryRun }),
-    });
-    const d = await res.json().catch(() => null);
-    if (!res.ok) {
-      setFeedback({ tone: "error", message: d?.error?.message ?? "CSV import failed" });
-      return;
-    }
-    setFeedback({
-      tone: d.errorCount > 0 ? "info" : "success",
-      message: dryRun
-        ? `Dry-run validated: ${d.validCount} valid, ${d.errorCount} errors.`
-        : `Imported ${d.persistedCount} physical results (${d.errorCount} errors). Pending TRUSTEE publication.`,
-    });
-    if (!dryRun) {
-      await loadResults(selectedExamId);
-    }
-  }
+  }, [selectedExamId, loadData]);
 
   return (
     <div className="space-y-8">
       <PageHeader
-        badge="Physical submission"
-        title="Physical examination results & batches"
-        description="Submit CSV score batches for physical-mode candidates allocated to your centre. Scores stay PENDING_REVIEW until explicitly published by a trustee."
+        badge="Centre submissions & sync"
+        title="Workstation submissions & evaluation status"
+        description="Track centrally received digital submissions, offline LAN sync batches, and publication states for candidates seated at this centre. Answer keys never leave central evaluation."
       />
-
-      {feedback && <FeedbackBanner tone={feedback.tone} message={feedback.message} />}
 
       <Panel title="Select examination">
         <div className="max-w-md">
-          <FieldLabel htmlFor="cr-exam">Examination</FieldLabel>
+          <FieldLabel htmlFor="ctr-res-ex">Examination</FieldLabel>
           <SelectInput
-            id="cr-exam"
+            id="ctr-res-ex"
             value={selectedExamId}
             onChange={(e) => setSelectedExamId(e.target.value)}
           >
@@ -116,78 +91,49 @@ function CentreResultsContent() {
         </div>
       </Panel>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
-        <Panel
-          title="Physical score batch CSV import"
-          subtitle="Validate CSV rows with dry-run before committing score records."
-        >
-          <div className="space-y-3">
-            <TextArea
-              rows={7}
-              value={csvText}
-              onChange={(e) => setCsvText(e.target.value)}
-              className="font-mono text-[12px]"
-            />
-            <div className="flex flex-wrap gap-2">
-              <ActionButton variant="secondary" onClick={() => handleCsvImport(true)}>
-                Dry-run validate CSV
-              </ActionButton>
-              <ActionButton variant="primary" onClick={() => handleCsvImport(false)}>
-                Upload physical results
-              </ActionButton>
-            </div>
-          </div>
-        </Panel>
-
-        <Panel title="Uploaded batches">
-          {batches.length === 0 ? (
-            <EmptyState
-              title="No uploaded batches"
-              description="Committed CSV imports for your centre appear here."
-            />
-          ) : (
-            <div className="space-y-2">
-              {batches.map((b) => (
-                <div
-                  key={b.id}
-                  className="rounded border border-[#27272A] bg-[#09090B] p-3 flex items-center justify-between text-[12px]"
-                >
-                  <div className="font-mono text-[#FAFAFA]">
-                    {b.validCount}/{b.rowCount} valid · {b.errorCount} errors
-                  </div>
-                  <StatusPill label={b.status} />
-                </div>
-              ))}
-            </div>
-          )}
-        </Panel>
-      </div>
-
-      <Panel title="Physical candidates & recorded scores">
-        {enrollments.length === 0 ? (
-          <EmptyState
-            title="No physical candidates"
-            description="No PHYSICAL-mode candidates are assigned to your centre for this examination."
-          />
+      <Panel title={`Candidate submissions (${roster.length})`}>
+        {roster.length === 0 ? (
+          <EmptyState title="No roster candidates" description="Roster candidates for this exam appear here." />
         ) : (
           <div className="divide-y divide-[#27272A]">
-            {enrollments.map((en) => (
-              <div key={en.id} className="py-2.5 flex items-center justify-between gap-2 text-[12px]">
+            {roster.map((c) => (
+              <div key={c.id} className="py-3 flex flex-wrap items-center justify-between gap-2 text-[12px]">
                 <div>
-                  <div className="text-[#FAFAFA] font-medium">{en.student.name}</div>
-                  <div className="font-mono text-[11px] text-[#71717A]">
-                    {en.student.studentProfile?.registrationCode ?? "—"} · Attendance:{" "}
-                    {en.attendanceStatus ?? "UNMARKED"}
-                  </div>
+                  <span className="font-medium text-[#FAFAFA]">{c.fullName}</span>{" "}
+                  <span className="font-mono text-[#71717A]">
+                    ({c.rollNumber} · Seat #{c.seatNumber ?? "—"})
+                  </span>
                 </div>
-                {en.result ? (
+                <div className="flex items-center gap-2 font-mono">
+                  <StatusPill label={c.attempt?.attemptStatus ?? "NOT_STARTED"} />
                   <StatusPill
-                    tone={en.result.publicationStatus === "PUBLISHED" ? "success" : "warning"}
-                    label={`${en.result.score}/${en.result.maxScore} · ${en.result.publicationStatus}`}
+                    tone={c.attempt?.syncStatus === "CONFLICT_FLAGGED" ? "danger" : "neutral"}
+                    label={c.attempt?.syncStatus ?? "UNSYNCED"}
                   />
-                ) : (
-                  <StatusPill label="NO RESULT YET" />
-                )}
+                  {c.result && (
+                    <StatusPill
+                      tone={c.result.publicationStatus === "PUBLISHED" ? "success" : "warning"}
+                      label={`${c.result.score}/${c.result.maxScore} · ${c.result.publicationStatus}`}
+                    />
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </Panel>
+
+      <Panel title={`Offline LAN sync batches (${syncRecords.length})`}>
+        {syncRecords.length === 0 ? (
+          <div className="text-[13px] text-[#A1A1AA]">No offline LAN sync batches recorded for this examination.</div>
+        ) : (
+          <div className="space-y-2 font-mono text-[12px]">
+            {syncRecords.map((b) => (
+              <div key={b.id} className="rounded border border-[#27272A] bg-[#09090B] p-3 flex justify-between">
+                <span>
+                  {b.batchId} · accepted {b.acceptedCount} · conflicts {b.conflictCount}
+                </span>
+                <StatusPill tone={b.conflictCount > 0 ? "danger" : "success"} label={b.status} />
               </div>
             ))}
           </div>
@@ -199,7 +145,7 @@ function CentreResultsContent() {
 
 export default function CentreResultsPage() {
   return (
-    <Suspense fallback={<div className="text-[12px] font-mono text-[#71717A]">Loading centre results...</div>}>
+    <Suspense fallback={<div className="font-mono text-[12px] text-[#A1A1AA]">Loading centre submissions...</div>}>
       <CentreResultsContent />
     </Suspense>
   );

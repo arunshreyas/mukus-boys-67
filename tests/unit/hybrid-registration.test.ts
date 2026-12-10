@@ -13,7 +13,7 @@ test("resolveRoleRedirectPath maps five operational roles server-side and retire
   assert.equal(resolveRoleRedirectPath("TRUSTEE"), "/trustee");
   assert.equal(resolveRoleRedirectPath("CENTRE_OPERATOR"), "/centre");
   assert.equal(resolveRoleRedirectPath("INVESTIGATOR"), "/investigator");
-  assert.equal(resolveRoleRedirectPath("STUDENT"), "/student");
+  assert.equal(resolveRoleRedirectPath("STUDENT"), "/terminal");
 });
 
 test("hashInvitationToken produces deterministic SHA-256 hex distinct from raw token", () => {

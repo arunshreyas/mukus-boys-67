@@ -73,32 +73,9 @@ export async function processClerkWebhookEvent(params: {
       // A normal public signup must NEVER claim or activate an existing provisioned/privileged identity
       action = "BLOCKED_PRIVILEGED_EMAIL_COLLISION";
     } else {
-      // Newly registered public Clerk users default to ACTIVE STUDENT (never privileged)
-      try {
-        await prisma.user.create({
-          data: {
-            clerkId: data.id,
-            email,
-            name,
-            role: "STUDENT",
-            status: "ACTIVE",
-            isSynthetic: false,
-            identityLinked: true,
-          },
-        });
-        action = "CREATED_DEFAULT_STUDENT";
-      } catch (err) {
-        if (err && typeof err === "object" && "code" in err && err.code === "P2002") {
-          const raced = await prisma.user.findUnique({ where: { clerkId: data.id } });
-          if (raced) {
-            action = "SYNCED_EXISTING_USER";
-          } else {
-            action = "BLOCKED_PRIVILEGED_EMAIL_COLLISION";
-          }
-        } else {
-          throw err;
-        }
-      }
+      // Public self-signup is retired in centre-based digital exam architecture.
+      // Candidates sit in person at centre workstations without permanent Clerk accounts.
+      action = "IGNORED_PUBLIC_SIGNUP_DISABLED";
     }
   } else if (eventType === "user.updated") {
     const email = extractPrimaryEmail(data);

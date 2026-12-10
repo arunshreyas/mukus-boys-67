@@ -8,12 +8,14 @@ import {
   ConfirmModal,
   EmptyState,
   FeedbackBanner,
+  FieldLabel,
   LifecycleTimeline,
   LoadingSkeleton,
   MetricTile,
   PageHeader,
   Panel,
   StatusPill,
+  TextArea,
 } from "@/components/ui/Primitives";
 
 interface ExamDetailResponse {
@@ -79,6 +81,18 @@ interface ReadinessResponse {
     submittedAttemptsCount: number;
     publishedResultsCount: number;
   };
+  centreExamStats?: {
+    totalSeats: number;
+    seatsPerCentre: number;
+    registeredWorkstationsCount: number;
+    registeredCandidatesCount: number;
+    presentCandidatesCount: number;
+    activeSessionsCount: number;
+    submittedAttemptsCount: number;
+    evaluatedResultsCount: number;
+    publishedResultsCount: number;
+    pendingOfflineSyncCount: number;
+  };
 }
 
 interface FairnessRow {
@@ -121,12 +135,29 @@ export default function TrusteeExamDetailPage() {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [confirmCancel, setConfirmCancel] = useState(false);
+  const [rosterCsv, setRosterCsv] = useState(
+    "rollNumber,fullName,centreCode,seatNumber\nGP-2026-0001,Ananya Sharma,CTR-001,1\nGP-2026-0002,Rohan Verma,CTR-002,1"
+  );
+  const [rosterItems, setRosterItems] = useState<
+    Array<{
+      id: string;
+      rollNumber: string;
+      fullName: string;
+      seatNumber: number | null;
+      attendanceStatus: string;
+      centre: { code: string; connectivityStatus: string };
+      workstation: { code: string; operationalStatus: string } | null;
+    }>
+  >([]);
+  const [issuedLookupNotes, setIssuedLookupNotes] = useState<
+    Array<{ rollNumber: string; centreCode: string; seatNumber: number; resultLookupCode: string }>
+  >([]);
   const [feedback, setFeedback] = useState<{ tone: "success" | "error"; message: string } | null>(null);
 
   const loadAll = useCallback(async () => {
     setLoading(true);
     try {
-      const [exRes, rdRes, fnRes, rsRes, auRes, inRes, trRes] = await Promise.all([
+      const [exRes, rdRes, fnRes, rsRes, auRes, inRes, trRes, candRes] = await Promise.all([
         fetch(`/api/v1/exams/${examId}`),
         fetch(`/api/v1/exams/${examId}/release-readiness`),
         fetch(`/api/v1/exams/${examId}/fairness`),
@@ -134,6 +165,7 @@ export default function TrusteeExamDetailPage() {
         fetch(`/api/v1/audit?page=1&pageSize=12`),
         fetch(`/api/v1/incidents?page=1&pageSize=10`),
         fetch(`/api/v1/trustee/overview`),
+        fetch(`/api/v1/exams/${examId}/candidates?page=1&pageSize=20`),
       ]);
       if (exRes.ok) setExam(await exRes.json());
       if (rdRes.ok) setReadiness(await rdRes.json());
@@ -160,10 +192,39 @@ export default function TrusteeExamDetailPage() {
         const match = (d.exams ?? []).find((e: { id: string }) => e.id === examId);
         setIHaveApproved(Boolean(match?.iHaveApprovedCurrentCommitment));
       }
+      if (candRes.ok) {
+        const c = await candRes.json();
+        setRosterItems(c.items ?? []);
+      }
     } finally {
       setLoading(false);
     }
   }, [examId]);
+
+  async function handleImportRoster() {
+    setBusy(true);
+    setFeedback(null);
+    try {
+      const res = await fetch(`/api/v1/exams/${examId}/candidates`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ csvText: rosterCsv }),
+      });
+      const d = await res.json().catch(() => null);
+      if (!res.ok) {
+        setFeedback({ tone: "error", message: d?.error?.message ?? "Roster import failed" });
+        return;
+      }
+      setIssuedLookupNotes(d.issuedCredentials ?? []);
+      setFeedback({
+        tone: d.rejectedCount > 0 ? "error" : "success",
+        message: `Imported ${d.importedCount} candidates (${d.rejectedCount} rejected).`,
+      });
+      await loadAll();
+    } finally {
+      setBusy(false);
+    }
+  }
 
   useEffect(() => {
     const t = setTimeout(() => void loadAll(), 0);
@@ -417,11 +478,60 @@ export default function TrusteeExamDetailPage() {
           hint="Verified unlock / print receipts"
         />
         <MetricTile
-          label="Student Participation"
-          value={readiness?.studentStats?.enrolledCount ?? resultsSummary?.enrolledCount ?? 0}
-          hint={`${readiness?.studentStats?.submittedAttemptsCount ?? resultsSummary?.submittedAttempts ?? 0} submitted · ${readiness?.studentStats?.publishedResultsCount ?? resultsSummary?.publishedCount ?? 0} published`}
+          label="Workstations & Seats"
+          value={`${readiness?.centreExamStats?.registeredCandidatesCount ?? 0} / ${readiness?.centreExamStats?.totalSeats?.toLocaleString() ?? "25,000"}`}
+          hint={`${readiness?.centreExamStats?.registeredWorkstationsCount?.toLocaleString() ?? "25,000"} PCs · ${readiness?.centreExamStats?.activeSessionsCount ?? 0} live · ${readiness?.centreExamStats?.pendingOfflineSyncCount ?? 0} sync pending`}
         />
       </div>
+
+      <Panel
+        title="Candidate roster & seat capacity (<= 50/centre · 25,000 seats total)"
+        subtitle="Candidates authenticate directly at assigned centre workstations without permanent Clerk accounts."
+      >
+        <div className="space-y-4">
+          <div className="space-y-2">
+            <FieldLabel htmlFor="roster-csv">Import candidate roster CSV (rollNumber,fullName,centreCode,seatNumber)</FieldLabel>
+            <TextArea
+              id="roster-csv"
+              rows={4}
+              value={rosterCsv}
+              onChange={(e) => setRosterCsv(e.target.value)}
+            />
+            <ActionButton variant="secondary" disabled={busy} onClick={handleImportRoster}>
+              Validate &amp; import candidate roster
+            </ActionButton>
+          </div>
+
+          {issuedLookupNotes.length > 0 && (
+            <div className="rounded border border-[#22C55E]/40 bg-[#09090B] p-3 font-mono text-[11px] space-y-1">
+              <div className="text-[#86EFAC]">Issued Private Result Verification Codes (store securely — hashed in DB):</div>
+              {issuedLookupNotes.map((n) => (
+                <div key={n.rollNumber} className="text-[#FAFAFA]">
+                  {n.rollNumber} · {n.centreCode} Seat #{n.seatNumber} · Lookup Code: {n.resultLookupCode}
+                </div>
+              ))}
+            </div>
+          )}
+
+          {rosterItems.length > 0 && (
+            <div className="divide-y divide-[#27272A] max-h-56 overflow-y-auto text-[12px]">
+              {rosterItems.map((c) => (
+                <div key={c.id} className="py-2 flex flex-wrap items-center justify-between gap-2 font-mono">
+                  <span>
+                    <strong className="text-[#FAFAFA]">{c.rollNumber}</strong> · {c.fullName} ·{" "}
+                    {c.centre.code} ({c.centre.connectivityStatus}) ·{" "}
+                    {c.workstation?.code ?? `Seat #${c.seatNumber ?? "—"}`}
+                  </span>
+                  <StatusPill
+                    tone={c.attendanceStatus === "PRESENT" ? "success" : "neutral"}
+                    label={`${c.attendanceStatus} · ${c.workstation?.operationalStatus ?? "AWAITING"}`}
+                  />
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </Panel>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <Panel title="Schedule & configuration">

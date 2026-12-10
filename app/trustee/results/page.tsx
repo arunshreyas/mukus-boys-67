@@ -40,6 +40,19 @@ interface ExamResultsPayload {
     highestScore: number | null;
     latestPublication: { version: number; status: string; publishedAt: string } | null;
   };
+  candidateResults?: Array<{
+    id: string;
+    score: number;
+    maxScore: number;
+    correctCount: number;
+    incorrectCount: number;
+    unansweredCount: number;
+    percentage: number;
+    publicationStatus: string;
+    candidate: { rollNumber: string; fullName: string; seatNumber: number | null };
+    centre: { code: string; name: string };
+    attempt: { originChannel: string; syncStatus: string } | null;
+  }>;
   results: Array<{
     id: string;
     score: number;
@@ -194,11 +207,37 @@ function TrusteeResultsContent() {
             />
           </div>
 
-          <Panel title="Candidate evaluation ledger" subtitle="Sorted by score descending (up to 100 rows)">
-            {data.results.length === 0 ? (
+          <Panel
+            title="Centre candidate evaluation ledger"
+            subtitle="Centrally graded from submitted workstation attempts (connected centres + synced local LAN centres)"
+            rightSlot={
+              data.candidateResults && data.candidateResults.length > 0 ? (
+                <ActionButton
+                  variant="secondary"
+                  onClick={() => {
+                    const header = "rollNumber,fullName,centreCode,seatNumber,origin,score,maxScore,status";
+                    const lines = (data.candidateResults ?? []).map(
+                      (r) =>
+                        `${r.candidate.rollNumber},"${r.candidate.fullName}",${r.centre.code},${r.candidate.seatNumber ?? ""},${r.attempt?.originChannel ?? "ONLINE_DIRECT"},${r.score},${r.maxScore},${r.publicationStatus}`
+                    );
+                    const blob = new Blob([[header, ...lines].join("\n")], { type: "text/csv" });
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement("a");
+                    a.href = url;
+                    a.download = `${data.exam.id}-candidate-results.csv`;
+                    a.click();
+                    URL.revokeObjectURL(url);
+                  }}
+                >
+                  Export CSV
+                </ActionButton>
+              ) : undefined
+            }
+          >
+            {(!data.candidateResults || data.candidateResults.length === 0) && data.results.length === 0 ? (
               <EmptyState
                 title="No evaluated results yet"
-                description="Results appear once digital attempts are submitted or physical centres upload CSV score batches."
+                description="Results appear automatically once workstation attempts are submitted or disconnected centres sync."
               />
             ) : (
               <div className="overflow-x-auto">
@@ -206,20 +245,46 @@ function TrusteeResultsContent() {
                   <thead>
                     <tr className="border-b border-[#27272A] font-mono text-[11px] text-[#71717A]">
                       <th className="py-2 pr-3">Candidate</th>
-                      <th className="py-2 pr-3">Reg Code</th>
-                      <th className="py-2 pr-3">Source</th>
+                      <th className="py-2 pr-3">Roll Number</th>
+                      <th className="py-2 pr-3">Centre / Seat</th>
+                      <th className="py-2 pr-3">Channel</th>
                       <th className="py-2 pr-3">Score</th>
                       <th className="py-2 pr-3">Breakdown</th>
                       <th className="py-2">Publication</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#27272A]/60">
+                    {(data.candidateResults ?? []).map((r) => (
+                      <tr key={r.id}>
+                        <td className="py-2.5 pr-3 font-medium text-[#FAFAFA]">{r.candidate.fullName}</td>
+                        <td className="py-2.5 pr-3 font-mono text-[#A1A1AA]">{r.candidate.rollNumber}</td>
+                        <td className="py-2.5 pr-3 font-mono text-[#A1A1AA]">
+                          {r.centre.code} · Seat #{r.candidate.seatNumber ?? "—"}
+                        </td>
+                        <td className="py-2.5 pr-3 font-mono text-[#A1A1AA]">
+                          {r.attempt?.originChannel ?? "ONLINE_DIRECT"}
+                        </td>
+                        <td className="py-2.5 pr-3 font-mono text-[#FAFAFA]">
+                          {r.score}/{r.maxScore}
+                        </td>
+                        <td className="py-2.5 pr-3 font-mono text-[#71717A]">
+                          +{r.correctCount} · -{r.incorrectCount} · ∅{r.unansweredCount}
+                        </td>
+                        <td className="py-2.5">
+                          <StatusPill
+                            tone={r.publicationStatus === "PUBLISHED" ? "success" : "warning"}
+                            label={r.publicationStatus}
+                          />
+                        </td>
+                      </tr>
+                    ))}
                     {data.results.map((r) => (
                       <tr key={r.id}>
                         <td className="py-2.5 pr-3 font-medium text-[#FAFAFA]">{r.student.name}</td>
                         <td className="py-2.5 pr-3 font-mono text-[#A1A1AA]">
                           {r.student.studentProfile?.registrationCode ?? "—"}
                         </td>
+                        <td className="py-2.5 pr-3 font-mono text-[#71717A]">Legacy</td>
                         <td className="py-2.5 pr-3 font-mono text-[#A1A1AA]">{r.evaluationSource}</td>
                         <td className="py-2.5 pr-3 font-mono text-[#FAFAFA]">
                           {r.score}/{r.maxScore}
@@ -227,7 +292,7 @@ function TrusteeResultsContent() {
                         <td className="py-2.5 pr-3 font-mono text-[#71717A]">
                           {r.correctCount !== null
                             ? `+${r.correctCount} · -${r.incorrectCount} · ∅${r.unansweredCount}`
-                            : "Physical aggregate"}
+                            : "Legacy record"}
                         </td>
                         <td className="py-2.5">
                           <StatusPill

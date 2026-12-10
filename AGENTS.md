@@ -52,7 +52,7 @@ Source of requirements: VertechX14_problem statement.pptx, slides 3–7, especia
 - Investigate leaks of 20–90 questions, up to three source papers, setter memory or fabricated material; support up to 10% edited words and 20% decoys. Communicate uncertainty.
 - Never silently relax constraints. Return explicit failure with diagnostics if generation or release is impossible.
 2. Scope and priorities
-P0: identities, question bank, generation/fairness, encrypted distribution, trustee and time release, offline retrieval, signed commitments, leak investigation, tests. P1: security monitoring, incident review, operational dashboards and exports. P2: online student portal, only after P0 passes. Online centres are centres with connectivity; they are not synonymous with remote students. Do not implement webcam surveillance, gaze tracking, automatic cheating accusations or automatic police reporting. Tab visibility events, if implemented, are non-conclusive and require human review.
+P0: identities, question bank, generation/fairness, encrypted distribution, trustee and time release, offline retrieval, signed commitments, leak investigation, tests. P1: security monitoring, incident review, operational dashboards and exports. All 500 centres administer digital exams locally, including the 100 centres without external internet at release. Each centre has 50 registered workstations. Candidate access is limited to their verified exam, centre and assigned seat. Do not implement webcam surveillance, gaze tracking, automatic cheating accusations or automatic police reporting. Tab visibility events, if implemented, are non-conclusive and require human review.
 3. Stack and architecture
 Preferred stack: Next.js App Router, TypeScript strict mode, Tailwind, shadcn/ui, Clerk, Prisma, Neon PostgreSQL, Zod, Node crypto, Web Crypto, IndexedDB (Dexie optional), service worker, Recharts. Use reviewed libraries for cryptography; do not invent cryptographic primitives. Keep server-only modules separate from client components. Use a modular monolith for the hackathon; isolate the independent release authority as a separate trust boundary, not merely a route with the same administrator credentials. Deployment on Vercel is proposed; use a separate worker or bounded jobs if generation exceeds hosting limits. Do not assume persistent SSE connections are supported by the host; polling is an acceptable fallback.
 
@@ -63,7 +63,7 @@ app/(setter)/setter/
 app/(trustee)/trustee/
 app/(centre)/centre/
 app/(investigator)/investigator/
-app/(student)/student/
+app/terminal/
 app/api/v1/
 components/ui/
 components/features/
@@ -84,12 +84,12 @@ tests/e2e/
 docs/
 Inspect the existing repository first. Adapt paths to its conventions rather than creating duplicate implementations.
 4. Identity and authorisation
-One API, individual identities. Human users authenticate with Clerk sessions; no shared API key. Roles: ADMIN, SETTER, TRUSTEE, CENTRE_OPERATOR, INVESTIGATOR, STUDENT. Assign roles server-side through authorised provisioning. Never trust a client-supplied role, centre ID or user ID. Check object-level permissions on every sensitive operation. A centre has a unique identity and registered public key; keep its private key outside central storage. Distinguish authentication credentials from encryption keys and trustee shares. Do not embed server secrets in NEXT_PUBLIC variables.
+One API, individual identities. Human users authenticate with Clerk sessions; no shared API key. Staff roles are SETTER, TRUSTEE, CENTRE_OPERATOR and INVESTIGATOR. ADMIN is retired. Keep historical STUDENT records and use a restricted candidate session for new examinations. Assign roles server-side through authorised provisioning. Never trust a client-supplied role, centre ID or user ID. Check object-level permissions on every sensitive operation. A centre has a unique identity and registered public key; keep its private key outside central storage. Distinguish authentication credentials from encryption keys and trustee shares. Do not embed server secrets in NEXT_PUBLIC variables.
 Role	Allowed	Not allowed
-Admin	Configure exams, provision users, initiate generation, view operational metadata	Independently release papers or read unrestricted plaintext
+Trustee governance	Configure exams, provision staff, initiate generation, view operational metadata	Independently release papers or read unrestricted plaintext
 Setter	Create and review own questions before freeze	Read other setters' questions or final assignments
 Trustee	Approve a specific frozen exam commitment	Read papers or impersonate other trustees
-Centre operator	Download own encrypted package, verify and unlock own paper	Access other centres' papers
+Centre operator	Stage own encrypted paper and roster, verify attendance, operate the centre LAN and synchronise submissions	Access other centres' papers or rosters
 Investigator	Submit evidence and review authorised investigation results	Change historical assignments or release keys
 Student	Access own released attempt and submit answers	Read answer keys or other attempts
 
@@ -162,9 +162,9 @@ These are suggested endpoints, not official requirements. Use 401 for missing id
 13. UI and interaction
 Professional security SaaS aesthetic: dark navy background #090E17, surface #111B2B, primary #3B82F6, success #22C55E, warning #F59E0B, danger #EF4444. Geist/Inter, monospace identifiers, Lucide icons, reusable sidebar and responsive tables. Use accessible contrast, keyboard navigation, labelled controls, loading/empty/error states. Do not rely on colour alone. No decorative charts with fake data presented as real.
 
-Admin: overview, question bank metadata, generation/fairness, centre management, release control, security monitoring/audit. Setter: own question list, create/edit, submission status. Trustee: pending release, commitment details, approve/reject, history. Centre: exam list, encrypted package status, countdown, offline unlock, released paper viewer/print. Investigator: evidence submission, results, competing hypotheses, history/report. Optional student: waiting room, exam interface, submission confirmation. Route guards must be backed by API authorisation. Countdown is display only, never a security control. No answer keys in printed papers or student payloads.
-14. Optional online students
-Only after core centre workflow works. Individual student identity, verified exam enrolment, assigned centre paper, server-enforced release and deadline, answer autosave, idempotent submission and server-side grading. If randomising question order, persist the exact order. Never send correct answers during exam. Support reconnect and accessibility. Tab visibility is only an event signal; no automatic disqualification. No invasive monitoring in MVP.
+Admin: overview, question bank metadata, generation/fairness, centre management, release control, security monitoring/audit. Setter: own question list, create/edit, submission status. Trustee: pending release, commitment details, approve/reject, history. Centre: exam list, encrypted package status, countdown, LAN release, candidate attendance and registered workstations. Investigator: evidence submission, results, competing hypotheses, history/report. Optional student: waiting room, exam interface, submission confirmation. Route guards must be backed by API authorisation. Countdown is display only, never a security control. No answer keys in printed papers or student payloads.
+14. Centre workstation sessions
+Use a centre LAN server for the same digital sitting in connected and disconnected centres. Pre-stage the scoped encrypted package, local application, signed verification material, registered device credentials and minimum candidate roster. Require operator-confirmed identity and attendance before check-in. The device credential is distinct from candidate sessions and centre release credentials. Enforce the exam window using the supervised centre runtime clock. Persist answers and final submissions locally and validate them centrally on reconnect. Keep legacy student and physical result records for historical compatibility.
 15. Testing and acceptance
 Unit: probability formula, fairness spread, exact topic/setter constraints, uniqueness, canonical serialisation, state transitions, matching normalisation, payload byte measurement. Integration: role isolation, cross-centre denial, setter isolation, distinct trustee approvals, stale approval rejection, trusted release conditions, package verification, audit persistence. E2E: generate 500 valid papers; distribute; deny early release; approve with three trustees; unlock online; unlock offline with network disabled; reject tampered package; investigate synthetic mixed leak. Use controlled local fixtures and authorised test environments only. Test failure paths, not just happy paths. Measure actual generation runtime, payload size, fairness spreads and investigation results. Document any unimplemented security property as a blocker.
 16. Engineering workflow

@@ -35,8 +35,21 @@ export async function publishExamResults(params: {
   });
   const nextVersion = (latestPub?.version ?? 0) + 1;
 
-  const [updateRes, publication] = await prisma.$transaction(async (tx) => {
-    const upd = await tx.examResult.updateMany({
+  const [legacyUpd, candUpd, publication] = await prisma.$transaction(async (tx) => {
+    const updLegacy = await tx.examResult.updateMany({
+      where: {
+        examId: exam.id,
+        publicationStatus: {
+          in: ["EVALUATED", "PENDING_REVIEW", "APPROVED"],
+        },
+      },
+      data: {
+        publicationStatus: "PUBLISHED",
+        publishedAt: now,
+      },
+    });
+
+    const updCand = await tx.candidateResult.updateMany({
       where: {
         examId: exam.id,
         publicationStatus: {
@@ -59,8 +72,10 @@ export async function publishExamResults(params: {
       },
     });
 
-    return [upd, pub] as const;
+    return [updLegacy, updCand, pub] as const;
   });
+
+  const totalPublished = legacyUpd.count + candUpd.count;
 
   await recordAuditEvent({
     requestId,
@@ -72,14 +87,18 @@ export async function publishExamResults(params: {
     outcome: "ALLOWED",
     metadata: {
       examId: exam.id,
-      publishedCount: updateRes.count,
+      publishedCount: totalPublished,
+      candidateResultsPublished: candUpd.count,
+      legacyResultsPublished: legacyUpd.count,
       version: nextVersion,
     },
   });
 
   return {
     examId: exam.id,
-    publishedCount: updateRes.count,
+    publishedCount: totalPublished,
+    candidateResultsPublished: candUpd.count,
+    legacyResultsPublished: legacyUpd.count,
     publicationVersion: nextVersion,
     publishedAt: now.toISOString(),
   };

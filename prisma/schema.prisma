@@ -168,6 +168,45 @@ enum ResultPublicationStatus {
   WITHHELD
 }
 
+enum WorkstationRegistrationStatus {
+  REGISTERED
+  SUSPENDED
+  REVOKED
+}
+
+enum WorkstationOperationalStatus {
+  READY
+  DISCONNECTED
+  AWAITING_CANDIDATE
+  CANDIDATE_VERIFIED
+  IN_PROGRESS
+  SUBMITTED
+  ERROR
+}
+
+enum CandidateEligibilityStatus {
+  ELIGIBLE
+  INELIGIBLE
+  WITHHELD
+}
+
+enum CentreRuntimeStatus {
+  UNINITIALIZED
+  PRE_STAGED
+  UNLOCKED
+  EXAM_ACTIVE
+  SYNC_PENDING
+  SYNCED
+  CONFLICT
+}
+
+enum SyncRecordStatus {
+  RECEIVED
+  VALIDATED
+  CONFLICT_FLAGGED
+  REJECTED
+}
+
 model Centre {
   id                    String                     @id @default(cuid())
   code                  String                     @unique
@@ -181,16 +220,23 @@ model Centre {
   connectivityUpdatedAt DateTime?
   offlineSince          DateTime?
   capacity              Int                        @default(300)
+  seatCount             Int                        @default(50)
   reserveCopiesPolicy   Int                        @default(0)
   status                String                     @default("ACTIVE")
   createdAt             DateTime                   @default(now())
   updatedAt             DateTime                   @default(now()) @updatedAt
 
   users                 User[]
+  workstations          Workstation[]
   examCentres           ExamCentre[]
   papers                Paper[]
   connectivitySnapshots ExamConnectivitySnapshot[]
   examEnrollments       ExamEnrollment[]
+  examCandidates        ExamCandidate[]
+  candidateAttempts     CandidateAttempt[]
+  candidateResults      CandidateResult[]
+  centreExamRuntimes    CentreExamRuntime[]
+  synchronisationRecords SynchronisationRecord[]
   credentials           CentreCredential[]
   encryptedPackages     EncryptedPaperPackage[]
   paperDistributions    PaperDistribution[]
@@ -248,6 +294,7 @@ model Topic {
 
   questions   Question[]
   topicPerformances TopicPerformance[]
+  candidateTopicPerformances CandidateTopicPerformance[]
 }
 
 model ImportBatch {
@@ -304,6 +351,7 @@ model Question {
   assets               QuestionAssetLink[]
   paperQuestions       PaperQuestion[]
   studentAnswers       StudentAnswer[]
+  candidateAnswers     CandidateAnswer[]
 
   @@unique([sourceRepo, sourceId])
   @@index([topicId])
@@ -361,7 +409,7 @@ model Exam {
   id                       String          @id @default(cuid())
   name                     String
   description              String?
-  deliveryMode             ExamMode        @default(PHYSICAL)
+  deliveryMode             ExamMode        @default(DIGITAL)
   registrationOpenAt       DateTime?
   registrationCloseAt      DateTime?
   generationStartAt        DateTime?
@@ -370,6 +418,8 @@ model Exam {
   startTime                DateTime
   endTime                  DateTime
   durationMinutes          Int             @default(180)
+  seatsPerCentre           Int             @default(50)
+  totalSeats               Int             @default(25000)
   status                   ExamStatus      @default(DRAFT)
   questionCount            Int             @default(90)
   questionsPerTopic        Int             @default(9)
@@ -383,6 +433,7 @@ model Exam {
   frozenAt                 DateTime?
 
   creator                  User            @relation(fields: [createdBy], references: [id])
+  workstations             Workstation[]
   examCentres              ExamCentre[]
   papers                   Paper[]
   generationRuns           GenerationRun[]
@@ -391,6 +442,11 @@ model Exam {
   connectivitySnapshots    ExamConnectivitySnapshot[]
   assignmentCommitment     AssignmentCommitment?
   examEnrollments          ExamEnrollment[]
+  examCandidates           ExamCandidate[]
+  candidateAttempts        CandidateAttempt[]
+  candidateResults         CandidateResult[]
+  centreExamRuntimes       CentreExamRuntime[]
+  synchronisationRecords   SynchronisationRecord[]
   examAttempts             ExamAttempt[]
   examResults              ExamResult[]
   encryptedPackages        EncryptedPaperPackage[]
@@ -440,6 +496,9 @@ model Paper {
   encryptedPackage         EncryptedPaperPackage?
   examEnrollments          ExamEnrollment[]
   examResults              ExamResult[]
+  examCandidates           ExamCandidate[]
+  candidateAttempts        CandidateAttempt[]
+  candidateResults         CandidateResult[]
 
   @@unique([examId, centreId])
   @@index([examId, questionSetHash])
@@ -1054,4 +1113,219 @@ model InvestigationReport {
   leakCase         LeakCase @relation(fields: [caseId], references: [id], onDelete: Cascade)
 
   @@index([caseId])
+}
+
+model Workstation {
+  id                 String                        @id @default(cuid())
+  centreId           String
+  seatNumber         Int
+  code               String                        @unique
+  credentialHash     String
+  credentialKeyId    String
+  credentialVersion  Int                           @default(1)
+  registrationStatus WorkstationRegistrationStatus @default(REGISTERED)
+  operationalStatus  WorkstationOperationalStatus  @default(AWAITING_CANDIDATE)
+  localNetworkOnline Boolean                       @default(true)
+  lastHeartbeat      DateTime?
+  currentExamId      String?
+  createdAt          DateTime                      @default(now())
+  updatedAt          DateTime                      @default(now()) @updatedAt
+
+  centre             Centre                        @relation(fields: [centreId], references: [id], onDelete: Cascade)
+  currentExam        Exam?                         @relation(fields: [currentExamId], references: [id], onDelete: SetNull)
+  examCandidates     ExamCandidate[]
+  candidateAttempts  CandidateAttempt[]
+
+  @@unique([centreId, seatNumber])
+  @@index([centreId, operationalStatus])
+  @@index([currentExamId])
+}
+
+model ExamCandidate {
+  id                   String                     @id @default(cuid())
+  examId               String
+  rollNumber           String
+  fullName             String
+  centreId             String
+  workstationId        String?
+  seatNumber           Int?
+  paperId              String?
+  eligibilityStatus    CandidateEligibilityStatus @default(ELIGIBLE)
+  attendanceStatus     String                     @default("PENDING")
+  operatorConfirmedAt  DateTime?
+  operatorConfirmedBy  String?
+  verifiedAt           DateTime?
+  resultLookupCodeHash String?
+  createdAt            DateTime                   @default(now())
+  updatedAt            DateTime                   @default(now()) @updatedAt
+
+  exam                 Exam                       @relation(fields: [examId], references: [id], onDelete: Cascade)
+  centre               Centre                     @relation(fields: [centreId], references: [id], onDelete: Cascade)
+  workstation          Workstation?               @relation(fields: [workstationId], references: [id], onDelete: SetNull)
+  paper                Paper?                     @relation(fields: [paperId], references: [id], onDelete: SetNull)
+  attempt              CandidateAttempt?
+  result               CandidateResult?
+
+  @@unique([examId, rollNumber])
+  @@unique([examId, centreId, seatNumber])
+  @@unique([examId, workstationId])
+  @@index([examId, centreId])
+  @@index([centreId, workstationId])
+}
+
+model CandidateAttempt {
+  id                String                  @id @default(cuid())
+  examId            String
+  candidateId       String                  @unique
+  centreId          String
+  workstationId     String
+  paperId           String?
+  questionOrderJson Json?
+  attemptStatus     AttemptStatus           @default(NOT_STARTED)
+  startedAt         DateTime?
+  deadline          DateTime?
+  lastSavedAt       DateTime?
+  submittedAt       DateTime?
+  submissionReason  String?
+  attemptVersion    Int                     @default(1)
+  originChannel     String                  @default("ONLINE_DIRECT")
+  syncStatus        String                  @default("CENTRAL_LIVE")
+  conflictReason    String?
+  createdAt         DateTime                @default(now())
+  updatedAt         DateTime                @default(now()) @updatedAt
+
+  exam              Exam                    @relation(fields: [examId], references: [id], onDelete: Cascade)
+  candidate         ExamCandidate           @relation(fields: [candidateId], references: [id], onDelete: Cascade)
+  centre            Centre                  @relation(fields: [centreId], references: [id], onDelete: Cascade)
+  workstation       Workstation             @relation(fields: [workstationId], references: [id], onDelete: Cascade)
+  paper             Paper?                  @relation(fields: [paperId], references: [id], onDelete: SetNull)
+  answers           CandidateAnswer[]
+  sessionEvents     CandidateSessionEvent[]
+  result            CandidateResult?
+
+  @@unique([examId, candidateId])
+  @@index([examId, centreId, attemptStatus])
+  @@index([syncStatus])
+}
+
+model CandidateAnswer {
+  id              String           @id @default(cuid())
+  attemptId       String
+  questionId      String
+  questionVersion Int              @default(1)
+  selectedOption  String
+  markedForReview Boolean          @default(false)
+  revision        Int              @default(1)
+  answeredAt      DateTime         @default(now())
+  updatedAt       DateTime         @default(now()) @updatedAt
+
+  attempt         CandidateAttempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  question        Question         @relation(fields: [questionId], references: [id])
+
+  @@unique([attemptId, questionId])
+}
+
+model CandidateSessionEvent {
+  id               String           @id @default(cuid())
+  attemptId        String
+  eventType        String
+  clientTimestamp  DateTime?
+  serverReceivedAt DateTime         @default(now())
+  metadata         Json?
+  reviewStatus     String           @default("UNREVIEWED")
+
+  attempt          CandidateAttempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+
+  @@index([attemptId, serverReceivedAt])
+}
+
+model CandidateResult {
+  id                String                      @id @default(cuid())
+  attemptId         String                      @unique
+  candidateId       String                      @unique
+  examId            String
+  centreId          String
+  paperId           String?
+  score             Int
+  maxScore          Int
+  correctCount      Int
+  incorrectCount    Int
+  unansweredCount   Int
+  percentage        Float
+  publicationStatus ResultPublicationStatus     @default(EVALUATED)
+  evaluatedAt       DateTime                    @default(now())
+  publishedAt       DateTime?
+  createdAt         DateTime                    @default(now())
+
+  attempt           CandidateAttempt            @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  candidate         ExamCandidate               @relation(fields: [candidateId], references: [id], onDelete: Cascade)
+  exam              Exam                        @relation(fields: [examId], references: [id], onDelete: Cascade)
+  centre            Centre                      @relation(fields: [centreId], references: [id], onDelete: Cascade)
+  paper             Paper?                      @relation(fields: [paperId], references: [id], onDelete: SetNull)
+  topicPerformances CandidateTopicPerformance[]
+
+  @@unique([examId, candidateId])
+  @@index([examId, centreId, publicationStatus])
+}
+
+model CandidateTopicPerformance {
+  id                  String          @id @default(cuid())
+  resultId            String
+  topicId             String
+  questionsAttempted  Int
+  correctAnswers      Int
+  incorrectAnswers    Int
+  unansweredQuestions Int
+  score               Int
+  maxScore            Int
+
+  result              CandidateResult @relation(fields: [resultId], references: [id], onDelete: Cascade)
+  topic               Topic           @relation(fields: [topicId], references: [id])
+
+  @@unique([resultId, topicId])
+}
+
+model CentreExamRuntime {
+  id                  String              @id @default(cuid())
+  examId              String
+  centreId            String
+  runtimeMode         String              @default("CENTRAL_ONLINE")
+  status              CentreRuntimeStatus @default(UNINITIALIZED)
+  packageUnlockedAt   DateTime?
+  releaseChannel      ReleaseChannel?
+  unlockedOffline     Boolean             @default(false)
+  lastLocalSyncAt     DateTime?
+  localRuntimeVersion String?
+  clockReferenceNote  String?
+  createdAt           DateTime            @default(now())
+  updatedAt           DateTime            @default(now()) @updatedAt
+
+  exam                Exam                @relation(fields: [examId], references: [id], onDelete: Cascade)
+  centre              Centre              @relation(fields: [centreId], references: [id], onDelete: Cascade)
+
+  @@unique([examId, centreId])
+  @@index([examId, status])
+}
+
+model SynchronisationRecord {
+  id                   String           @id @default(cuid())
+  examId               String
+  centreId             String
+  batchId              String           @unique
+  direction            String           @default("LOCAL_TO_CENTRAL")
+  status               SyncRecordStatus @default(RECEIVED)
+  submittedCount       Int              @default(0)
+  acceptedCount        Int              @default(0)
+  duplicateCount       Int              @default(0)
+  conflictCount        Int              @default(0)
+  localAuditEventCount Int              @default(0)
+  payloadHash          String
+  summaryJson          Json?
+  receivedAt           DateTime         @default(now())
+  syncedBy             String?
+
+  exam                 Exam             @relation(fields: [examId], references: [id], onDelete: Cascade)
+  centre               Centre           @relation(fields: [centreId], references: [id], onDelete: Cascade)
+
+  @@index([examId, centreId])
 }

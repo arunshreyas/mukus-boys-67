@@ -44,7 +44,7 @@ async function PortalGate() {
             Authentication required
           </h1>
           <p className="text-[13px] leading-[19px] text-[#A1A1AA]">
-            Sign in with your institutional or student Clerk account to continue to your authorised portal.
+            Sign in with your institutional Clerk account to continue to your authorised portal (Trustee, Setter, Centre Operator, or Investigator). Candidates take examinations directly at assigned centre workstations.
           </p>
           <div className="flex items-center gap-3 pt-1">
             <SignInButton mode="modal">
@@ -56,10 +56,10 @@ async function PortalGate() {
               </button>
             </SignInButton>
             <Link
-              href="/"
+              href="/terminal"
               className="rounded-md border border-[#27272A] bg-[#18181B] px-4 py-2 text-[13px] font-medium text-[#FAFAFA] hover:bg-[#1F1F23]"
             >
-              Back home
+              Exam terminal
             </Link>
           </div>
         </div>
@@ -79,17 +79,9 @@ async function PortalGate() {
           </h1>
           <p className="text-[13px] leading-[19px] text-[#A1A1AA]">
             {actor.role === "STUDENT"
-              ? "Complete your student profile registration to activate examination access."
-              : "Your institutional account is currently inactive. Contact your administrator."}
+              ? "Public student registration has been retired. Candidates must verify in person at an assigned centre workstation (/terminal)."
+              : "Your institutional account is currently inactive. Contact governance trustees."}
           </p>
-          {actor.role === "STUDENT" && actor.status === "PENDING" && (
-            <Link
-              href="/student"
-              className="inline-flex rounded-md bg-[#FAFAFA] px-4 py-2 text-[13px] font-medium text-[#09090B]"
-            >
-              Complete registration
-            </Link>
-          )}
         </div>
       </div>
     );
@@ -104,7 +96,7 @@ async function PortalGate() {
             Administrator role retired
           </h1>
           <p className="text-[13px] leading-[19px] text-[#A1A1AA]">
-            Standalone ADMIN accounts have been consolidated into the five-trustee governance model. Sign in with an authorised TRUSTEE, SETTER, CENTRE_OPERATOR, INVESTIGATOR, or STUDENT account.
+            Standalone ADMIN accounts have been consolidated into the five-trustee governance model. Sign in with an authorised TRUSTEE, SETTER, CENTRE_OPERATOR, or INVESTIGATOR account.
           </p>
           <Link
             href="/"

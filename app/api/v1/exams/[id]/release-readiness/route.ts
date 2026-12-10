@@ -78,6 +78,14 @@ export async function GET(
       enrolledCount,
       submittedAttemptsCount,
       publishedResultsCount,
+      registeredWorkstationsCount,
+      candidatesCount,
+      presentCandidatesCount,
+      activeCandidateSessionsCount,
+      submittedCandidateAttemptsCount,
+      candidateEvaluatedCount,
+      candidatePublishedCount,
+      pendingOfflineSyncCount,
     ] = await Promise.all([
       prisma.paperDistribution.groupBy({
         by: ["status"],
@@ -118,6 +126,21 @@ export async function GET(
       }),
       prisma.examResult.count({
         where: { examId, publicationStatus: "PUBLISHED" },
+      }),
+      prisma.workstation.count({ where: { registrationStatus: "REGISTERED" } }),
+      prisma.examCandidate.count({ where: { examId } }),
+      prisma.examCandidate.count({ where: { examId, attendanceStatus: "PRESENT" } }),
+      prisma.candidateAttempt.count({ where: { examId, attemptStatus: "IN_PROGRESS" } }),
+      prisma.candidateAttempt.count({
+        where: {
+          examId,
+          attemptStatus: { in: ["SUBMITTED", "AUTO_SUBMITTED", "EVALUATED"] },
+        },
+      }),
+      prisma.candidateResult.count({ where: { examId } }),
+      prisma.candidateResult.count({ where: { examId, publicationStatus: "PUBLISHED" } }),
+      prisma.centreExamRuntime.count({
+        where: { examId, status: { in: ["PRE_STAGED", "UNLOCKED", "EXAM_ACTIVE", "SYNC_PENDING"] } },
       }),
     ]);
 
@@ -269,6 +292,18 @@ export async function GET(
         enrolledCount,
         submittedAttemptsCount,
         publishedResultsCount,
+      },
+      centreExamStats: {
+        totalSeats: exam.totalSeats,
+        seatsPerCentre: exam.seatsPerCentre,
+        registeredWorkstationsCount,
+        registeredCandidatesCount: candidatesCount,
+        presentCandidatesCount,
+        activeSessionsCount: activeCandidateSessionsCount,
+        submittedAttemptsCount: submittedCandidateAttemptsCount,
+        evaluatedResultsCount: candidateEvaluatedCount,
+        publishedResultsCount: candidatePublishedCount,
+        pendingOfflineSyncCount,
       },
       blockers,
       readyToRelease: blockers.length === 0,
