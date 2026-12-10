@@ -45,15 +45,24 @@ async function main() {
   });
 
   // 3. Provision 5 Trustees (unlinked synthetic identities until explicitly linked)
+  const TRUSTEE_NAMES = [
+    "Kalpana Singh",
+    "Mukesh Singh",
+    "Saurabh Singh",
+    "Avinash Soni",
+    "Raj Mohan Mishra",
+  ] as const;
+
   for (let i = 1; i <= TOTAL_TRUSTEES; i++) {
     const pad = String(i).padStart(2, "0");
+    const trusteeName = TRUSTEE_NAMES[i - 1];
     await prisma.user.upsert({
       where: { email: `trustee.${pad}@ghostpaper.local` },
-      update: { role: "TRUSTEE", status: "ACTIVE" },
+      update: { role: "TRUSTEE", status: "ACTIVE", name: trusteeName },
       create: {
         clerkId: null,
         email: `trustee.${pad}@ghostpaper.local`,
-        name: `Examination Trustee ${pad}`,
+        name: trusteeName,
         role: "TRUSTEE",
         status: "ACTIVE",
         isSynthetic: true,
