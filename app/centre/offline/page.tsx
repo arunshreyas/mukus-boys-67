@@ -2,6 +2,17 @@
 
 import React, { useEffect, useState } from "react";
 import { PrintableQuestion } from "@/components/questions/PrintableQuestion";
+import { PortalShell } from "@/components/ui/PortalShell";
+import {
+  ActionButton,
+  FeedbackBanner,
+  FieldLabel,
+  MetricTile,
+  PageHeader,
+  Panel,
+  TextArea,
+  TextInput,
+} from "@/components/ui/Primitives";
 import {
   checkOfflineStorageReadiness,
   getCentrePrivateKey,
@@ -17,6 +28,11 @@ import {
 } from "@/lib/offline/webcrypto-decrypt";
 import type { PlaintextExamPaperPayload } from "@/services/crypto/paper-package";
 import type { RenderableQuestion } from "@/services/ingestion/types";
+
+const OFFLINE_NAV = [
+  { href: "/centre", label: "Centre Hub" },
+  { href: "/centre/offline", label: "Offline Unlock & Print" },
+] as const;
 
 export default function OfflineCentreUnlockPage() {
   const [examId, setExamId] = useState("");
@@ -134,119 +150,100 @@ export default function OfflineCentreUnlockPage() {
   }
 
   return (
-    <main className="min-h-screen bg-[#090E17] p-6 text-slate-100 print:bg-white print:p-0 print:text-slate-900">
-      <div className="mx-auto max-w-5xl space-y-6 print:hidden">
-        <div className="rounded-lg border border-slate-800 bg-[#111B2B] p-6">
-          <div className="flex flex-wrap items-center justify-between gap-4">
-            <div>
-              <h1 className="text-xl font-semibold">
-                Centre Offline Package Unlock &amp; Print
-              </h1>
-              <p className="text-sm text-slate-400">
-                Pre-download encrypted package, verify offline readiness, and unlock at release time using the &le;200-byte release payload.
-              </p>
-            </div>
-            <span
-              className={`rounded-full px-3 py-1 font-mono text-xs ${
-                isOnline
-                  ? "bg-emerald-500/20 text-emerald-300"
-                  : "bg-amber-500/20 text-amber-300"
-              }`}
-            >
-              {isOnline ? "NETWORK: ONLINE" : "NETWORK: OFFLINE"}
-            </span>
-          </div>
+    <PortalShell roleLabel="CENTRE OFFLINE" navItems={OFFLINE_NAV}>
+      <div className="space-y-6 print:hidden">
+        <PageHeader
+          badge={isOnline ? "Network: Online" : "Network: Offline"}
+          title="Offline package unlock & print"
+          description="Cache encrypted examination packages in IndexedDB ahead of time and unlock locally using Web Crypto and the compact <=200-byte release payload."
+        />
 
-          {readiness && (
-            <div className="mt-4 grid gap-2 rounded bg-slate-900/60 p-3 font-mono text-xs sm:grid-cols-3">
-              <div>IndexedDB: {readiness.indexedDbAvailable ? "READY" : "UNAVAILABLE"}</div>
-              <div>Web Crypto: {readiness.webCryptoAvailable ? "READY" : "UNAVAILABLE"}</div>
-              <div>Package Cached: {readiness.packageStored ? "YES" : "NO"}</div>
-            </div>
-          )}
-
-          <div className="mt-4 grid gap-4 sm:grid-cols-2">
-            <div>
-              <label className="block text-xs font-medium text-slate-300">
-                Examination ID
-              </label>
-              <input
-                value={examId}
-                onChange={(e) => setExamId(e.target.value)}
-                placeholder="cmx..."
-                className="mt-1 w-full rounded border border-slate-700 bg-slate-950 px-3 py-2 font-mono text-sm"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-slate-300">
-                Compact Release Payload (&le;200 bytes, GP1:...)
-              </label>
-              <input
-                value={releasePayload}
-                onChange={(e) => setReleasePayload(e.target.value)}
-                placeholder="GP1:..."
-                className="mt-1 w-full rounded border border-slate-700 bg-slate-950 px-3 py-2 font-mono text-sm"
-              />
-            </div>
-          </div>
-
-          <div className="mt-4">
-            <label className="block text-xs font-medium text-slate-300">
-              Centre X25519 Private Key (PKCS#8 PEM — kept locally in IndexedDB)
-            </label>
-            <textarea
-              value={privateKeyPem}
-              onChange={(e) => setPrivateKeyPem(e.target.value)}
-              rows={3}
-              placeholder="-----BEGIN PRIVATE KEY-----"
-              className="mt-1 w-full rounded border border-slate-700 bg-slate-950 px-3 py-2 font-mono text-xs"
+        {readiness && (
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <MetricTile
+              label="IndexedDB"
+              value={readiness.indexedDbAvailable ? "READY" : "UNAVAILABLE"}
+            />
+            <MetricTile
+              label="Web Crypto"
+              value={readiness.webCryptoAvailable ? "READY" : "UNAVAILABLE"}
+            />
+            <MetricTile
+              label="Package Cached"
+              value={readiness.packageStored ? "YES" : "NO"}
             />
           </div>
+        )}
 
-          <div className="mt-4 flex flex-wrap gap-3">
-            <button
-              type="button"
-              onClick={handleDownloadPackage}
-              className="rounded bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-500"
-            >
-              Download &amp; Cache Package
-            </button>
-            <button
-              type="button"
-              onClick={handleLoadLocalPackage}
-              className="rounded border border-slate-700 bg-slate-900 px-4 py-2 text-sm font-medium hover:bg-slate-800"
-            >
-              Load Cached Package
-            </button>
-            <button
-              type="button"
-              onClick={handleUnlockOffline}
-              className="rounded bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-500"
-            >
-              Verify &amp; Unlock Locally
-            </button>
-            {paper && (
-              <button
-                type="button"
-                onClick={() => window.print()}
-                className="rounded bg-slate-100 px-4 py-2 text-sm font-semibold text-slate-900 hover:bg-white"
-              >
-                Print Examination Paper
-              </button>
-            )}
+        {statusMessage && <FeedbackBanner tone="success" message={statusMessage} />}
+        {errorMessage && <FeedbackBanner tone="error" message={errorMessage} />}
+
+        <Panel
+          title="Local verification & decryption"
+          subtitle="Operates completely without internet connectivity once the package and key are staged locally."
+        >
+          <div className="space-y-4">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div>
+                <FieldLabel htmlFor="off-exam">Examination ID</FieldLabel>
+                <TextInput
+                  id="off-exam"
+                  value={examId}
+                  onChange={(e) => setExamId(e.target.value)}
+                  placeholder="cmx..."
+                  className="font-mono"
+                />
+              </div>
+              <div>
+                <FieldLabel htmlFor="off-payload">
+                  Compact Release Payload (&le;200 bytes, GP1:...)
+                </FieldLabel>
+                <TextInput
+                  id="off-payload"
+                  value={releasePayload}
+                  onChange={(e) => setReleasePayload(e.target.value)}
+                  placeholder="GP1:..."
+                  className="font-mono"
+                />
+              </div>
+            </div>
+
+            <div>
+              <FieldLabel htmlFor="off-priv">
+                Centre X25519 Private Key (PKCS#8 PEM — stored locally in IndexedDB only)
+              </FieldLabel>
+              <TextArea
+                id="off-priv"
+                value={privateKeyPem}
+                onChange={(e) => setPrivateKeyPem(e.target.value)}
+                rows={3}
+                placeholder="-----BEGIN PRIVATE KEY-----"
+                className="font-mono text-[12px]"
+              />
+            </div>
+
+            <div className="flex flex-wrap gap-2.5">
+              <ActionButton variant="secondary" onClick={handleDownloadPackage}>
+                Download &amp; Cache Package
+              </ActionButton>
+              <ActionButton variant="secondary" onClick={handleLoadLocalPackage}>
+                Load Cached Package
+              </ActionButton>
+              <ActionButton variant="primary" onClick={handleUnlockOffline}>
+                Verify &amp; Unlock Locally
+              </ActionButton>
+              {paper && (
+                <ActionButton variant="secondary" onClick={() => window.print()}>
+                  Print Examination Paper
+                </ActionButton>
+              )}
+            </div>
           </div>
-
-          {statusMessage && (
-            <p className="mt-3 text-sm text-emerald-400">{statusMessage}</p>
-          )}
-          {errorMessage && (
-            <p className="mt-3 text-sm text-red-400">{errorMessage}</p>
-          )}
-        </div>
+        </Panel>
       </div>
 
       {paper && (
-        <section className="mx-auto mt-6 max-w-4xl rounded-lg bg-white p-8 text-slate-900 shadow print:mt-0 print:max-w-none print:rounded-none print:p-6 print:shadow-none">
+        <section className="mt-6 rounded-lg bg-white p-8 text-slate-900 shadow print:mt-0 print:rounded-none print:p-6 print:shadow-none">
           <header className="border-b-2 border-slate-900 pb-4">
             <div className="flex flex-wrap items-start justify-between gap-4">
               <div>
@@ -311,6 +308,6 @@ export default function OfflineCentreUnlockPage() {
           </div>
         </section>
       )}
-    </main>
+    </PortalShell>
   );
 }
