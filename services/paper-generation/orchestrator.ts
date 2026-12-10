@@ -24,6 +24,7 @@ export async function executeExamGeneration(params: {
   actorId: string;
   actorRole: string;
   seed?: string;
+  scheduledJobId?: string;
   requestId?: string;
 }): Promise<GenerationExecutionResult> {
   const requestId = params.requestId ?? crypto.randomUUID();
@@ -40,6 +41,9 @@ export async function executeExamGeneration(params: {
   const lock = await prisma.exam.updateMany({
     where: {
       id: params.examId,
+      generationJobs: params.scheduledJobId
+        ? { some: { id: params.scheduledJobId, status: "RUNNING", scheduledFor: { lte: new Date() } } }
+        : { none: {} },
       status: { in: ["DRAFT", "SCHEDULED", "GENERATED", "VALIDATED", "FAILED"] },
     },
     data: { status: "GENERATING" },
@@ -48,8 +52,8 @@ export async function executeExamGeneration(params: {
   if (lock.count === 0) {
     throw new LifecycleError(
       409,
-      "CONCURRENT_GENERATION_IN_PROGRESS",
-      "Another generation run is already in progress for this examination"
+      "GENERATION_NOT_CLAIMED",
+      "Generation requires a due worker claim or an unscheduled examination"
     );
   }
 

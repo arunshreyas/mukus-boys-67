@@ -119,24 +119,19 @@ export async function getCentrePackageForDownload(params: {
   }
 
   const now = new Date();
-  const dist = await prisma.paperDistribution.upsert({
-    where: {
-      examId_centreId: { examId: params.examId, centreId: params.centreId },
-    },
-    create: {
-      examId: params.examId,
-      centreId: params.centreId,
-      packageId: pkg.id,
-      status: "DOWNLOADED",
-      downloadAttempts: 1,
-      availableAt: now,
-      downloadedAt: now,
-    },
-    update: {
-      downloadAttempts: { increment: 1 },
-      downloadedAt: now,
-      status: "DOWNLOADED",
-    },
+  const key = { examId: params.examId, centreId: params.centreId };
+  const dist = await prisma.$transaction(async (tx) => {
+    const distribution = await tx.paperDistribution.findUnique({
+      where: { examId_centreId: key },
+    });
+    if (!distribution || distribution.packageId !== pkg.id) {
+      throw new DistributionError(409, "PACKAGE_NOT_AVAILABLE", "Package is awaiting distribution");
+    }
+    await tx.paperDistribution.updateMany({
+      where: { id: distribution.id, status: { not: "VERIFIED" } },
+      data: { status: "DOWNLOADED", downloadedAt: now, downloadAttempts: { increment: 1 } },
+    });
+    return tx.paperDistribution.findUniqueOrThrow({ where: { id: distribution.id } });
   });
 
   await recordAuditEvent({

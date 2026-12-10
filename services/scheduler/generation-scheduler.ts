@@ -158,6 +158,7 @@ export async function runDueGenerationJobs(params: {
           actorId,
           actorRole,
           seed: job.randomSeed,
+          scheduledJobId: job.id,
         });
         generationRunId = exec.generationRunId;
         currentExam = { ...currentExam, status: "VALIDATED" };

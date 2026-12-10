@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import { NextResponse } from "next/server";
+import { prisma } from "@/lib/db/prisma";
 import { AuthError, requireActiveUser } from "@/lib/auth/auth-service";
 import {
   DistributionError,
@@ -7,7 +8,7 @@ import {
 } from "@/services/distribution/distribution-service";
 
 export async function GET(
-  _req: Request,
+  req: Request,
   context: { params: Promise<{ examId: string }> }
 ) {
   const requestId = crypto.randomUUID();
@@ -21,6 +22,20 @@ export async function GET(
     }
 
     const { examId } = await context.params;
+    if (new URL(req.url).searchParams.get("metadata") === "1") {
+      const distribution = await prisma.paperDistribution.findUnique({
+        where: { examId_centreId: { examId, centreId: actor.centreId } },
+        select: {
+          status: true,
+          package: { select: { id: true, paperId: true, packageVersion: true, manifestHash: true, ciphertextSha256: true } },
+        },
+      });
+      return NextResponse.json({
+        package: distribution?.package ?? null,
+        distribution: distribution ? { status: distribution.status } : null,
+        requestId,
+      }, { headers: { "Cache-Control": "no-store" } });
+    }
     const { pkg, distribution } = await getCentrePackageForDownload({
       examId,
       centreId: actor.centreId,

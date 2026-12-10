@@ -131,7 +131,7 @@ export default function CentrePortalPage() {
 
     const [rosterRes, pkgRes] = await Promise.all([
       fetch(`/api/v1/centres/me/exams/${examId}/roster`),
-      fetch(`/api/v1/centres/me/package/${examId}`),
+      fetch(`/api/v1/centres/me/package/${examId}?metadata=1`),
     ]);
     if (rosterRes.ok) {
       const d = await rosterRes.json();

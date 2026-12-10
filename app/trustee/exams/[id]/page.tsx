@@ -285,6 +285,7 @@ export default function TrusteeExamDetailPage() {
   const centreStats = readiness?.centreExamStats;
   const serverTime = readiness ? Date.parse(readiness.serverTime) : 0;
   const examEnded = serverTime >= Date.parse(exam.endTime);
+  const releaseSeconds = Math.max(0, Math.ceil((Date.parse(exam.releaseTime) - serverTime) / 1000));
   const hasUnpublishedResults = (centreStats?.evaluatedResultsCount ?? 0) > (centreStats?.publishedResultsCount ?? 0);
   const readyToPublish = examEnded && centreStats?.pendingOfflineSyncCount === 0 && hasUnpublishedResults;
   let stage = exam.status;
@@ -335,6 +336,11 @@ export default function TrusteeExamDetailPage() {
         <LifecycleTimeline status={exam.generationJobs?.[0]?.status === "FAILED" ? "FAILED" : exam.status} />
         {exam.generationJobs?.[0]?.status === "FAILED" && (
           <FeedbackBanner tone="error" message="Automated preparation stopped. Review the preparation failure in the audit trail before scheduling another sitting." />
+        )}
+        {readiness && releaseSeconds > 0 && (
+          <p className="mt-3 font-mono text-xs text-zinc-400">
+            Authorised release in {Math.floor(releaseSeconds / 60)}m {releaseSeconds % 60}s
+          </p>
         )}
         <div className="mt-5 flex flex-wrap items-center gap-2 border-t border-[#27272A] pt-4">
           {canCastVote && readiness?.commitment?.commitmentHash && (

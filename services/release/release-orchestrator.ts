@@ -109,7 +109,7 @@ export async function authorizeCentreRelease(params: {
       },
     },
   });
-  if (!centre || centre.credentials.length === 0) {
+  if (!centre || centre.status !== "ACTIVE" || centre.credentials.length === 0) {
     await createSecurityIncident({
       incidentType: "INVALID_CENTRE_CREDENTIAL_RELEASE",
       severity: "HIGH",
