@@ -2,6 +2,8 @@
 
 import React, { useEffect, useState } from "react";
 import { QuestionRenderer } from "@/components/questions/QuestionRenderer";
+import { PortalShell } from "@/components/ui/PortalShell";
+import { ActionButton, FeedbackBanner, PageHeader } from "@/components/ui/Primitives";
 import type { RenderableQuestion } from "@/services/ingestion/types";
 
 interface AvailableExam {
@@ -185,40 +187,32 @@ export default function StudentExamTestPage() {
   const activeQ = questions[currentIdx];
 
   return (
-    <main className="min-h-screen bg-[#09090B] p-6 text-[#FAFAFA]">
-      <div className="mx-auto max-w-5xl space-y-6">
-        <header className="flex flex-wrap items-center justify-between gap-4 rounded-lg border border-[#27272A] bg-[#111113] p-5">
-          <div>
-            <h1 className="text-lg font-semibold">Student Digital Examination Engine</h1>
-            <p className="text-xs text-[#A1A1AA]">
-              Minimal Phase 4 integration test interface
-            </p>
-          </div>
-          {attemptId && (
-            <div className="flex items-center gap-4 font-mono text-xs">
-              <span>TIMER: {remainingText}</span>
-              <span>SAVE: {saveState}</span>
-              <button
-                type="button"
+    <PortalShell
+      roleLabel="CANDIDATE · EXAM ROOM"
+      navItems={[
+        { href: "/student", label: "Dashboard" },
+        { href: "/student/exam", label: "Digital Exam Room" },
+      ]}
+    >
+      <div className="space-y-6">
+        <PageHeader
+          badge={attemptId ? `Timer ${remainingText} · Save ${saveState}` : "Protected exam window"}
+          title="Digital examination room"
+          description="Authoritative timing and encrypted question delivery verified via the release policy."
+          actions={
+            attemptId ? (
+              <ActionButton
+                variant="secondary"
                 onClick={() => document.documentElement.requestFullscreen?.().catch(() => undefined)}
-                className="rounded border border-[#27272A] px-2.5 py-1 hover:bg-[#18181B]"
               >
                 Fullscreen
-              </button>
-            </div>
-          )}
-        </header>
+              </ActionButton>
+            ) : undefined
+          }
+        />
 
-        {error && (
-          <div className="rounded border border-red-800 bg-red-950/40 p-3 text-sm text-red-300">
-            {error}
-          </div>
-        )}
-        {visibilityWarning && (
-          <div className="rounded border border-amber-700 bg-amber-950/30 p-3 text-xs text-amber-300">
-            {visibilityWarning}
-          </div>
-        )}
+        {error && <FeedbackBanner tone="error" message={error} />}
+        {visibilityWarning && <FeedbackBanner tone="info" message={visibilityWarning} />}
 
         {!attemptId && (
           <section className="space-y-4 rounded-lg border border-[#27272A] bg-[#111113] p-5">
@@ -393,6 +387,6 @@ export default function StudentExamTestPage() {
           </section>
         )}
       </div>
-    </main>
+    </PortalShell>
   );
 }
