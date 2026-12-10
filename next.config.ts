@@ -1,7 +1,8 @@
 import type { NextConfig } from "next";
 
+const demoTunnelHost = process.env.SECURED_DEMO_TUNNEL_HOST?.trim();
 const nextConfig: NextConfig = {
-  /* config options here */
+  allowedDevOrigins: demoTunnelHost ? [demoTunnelHost] : undefined,
   experimental: {
     agentFeedback: true,
   },
