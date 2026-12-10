@@ -214,14 +214,14 @@ export default function AdminExamDetailPage() {
       {feedback && <FeedbackBanner tone={feedback.tone} message={feedback.message} />}
 
       <Panel
-        title="Examination lifecycle state machine"
-        subtitle="Strict sequential transitions prevent premature distribution or post-freeze modification."
+        title="Examination lifecycle control"
+        subtitle="Sequential transitions enforce constraint validation, Ed25519 commitments, 3-of-5 Shamir shares, and Trusted-Time Authority release."
         rightSlot={<StatusPill label={exam.status} tone={exam.status === "FAILED" || exam.status === "CANCELLED" ? "danger" : "success"} />}
       >
         <LifecycleTimeline status={exam.status} />
-        <div className="mt-4 flex flex-wrap gap-2">
-          {exam.status === "DRAFT" && (
-            <>
+        <div className="mt-5 flex flex-wrap items-center gap-2 border-t border-[#27272A] pt-4">
+          {["DRAFT", "SCHEDULED", "FAILED", "GENERATED", "VALIDATED"].includes(exam.status) &&
+            exam._count.examCentres < 500 && (
               <ActionButton
                 variant="secondary"
                 disabled={busy}
@@ -229,16 +229,84 @@ export default function AdminExamDetailPage() {
               >
                 Assign 500 centres
               </ActionButton>
-              <ActionButton
-                variant="primary"
-                disabled={busy}
-                onClick={() => runPostAction(`/api/v1/exams/${exam.id}/schedule`, "Schedule generation")}
-              >
-                Schedule generation
-              </ActionButton>
-            </>
+            )}
+          {["DRAFT", "FAILED"].includes(exam.status) && (
+            <ActionButton
+              variant="secondary"
+              disabled={busy}
+              onClick={() => runPostAction(`/api/v1/exams/${exam.id}/schedule`, "Schedule generation")}
+            >
+              Schedule auto-generation
+            </ActionButton>
+          )}
+          {["DRAFT", "SCHEDULED", "FAILED", "GENERATED", "VALIDATED"].includes(exam.status) && (
+            <ActionButton
+              variant="primary"
+              disabled={busy}
+              onClick={() => runPostAction(`/api/v1/exams/${exam.id}/generate`, "Generate 500 papers")}
+            >
+              Generate &amp; optimise 500 papers
+            </ActionButton>
+          )}
+          {["GENERATED", "VALIDATED"].includes(exam.status) && (
+            <ActionButton
+              variant="secondary"
+              disabled={busy}
+              onClick={() => runPostAction(`/api/v1/exams/${exam.id}/validate`, "Independent fairness validation")}
+            >
+              Run independent validator
+            </ActionButton>
+          )}
+          {exam.status === "VALIDATED" && (
+            <ActionButton
+              variant="primary"
+              disabled={busy || !(fairness.length === 3 && fairness.every((f) => f.passed))}
+              onClick={() => runPostAction(`/api/v1/exams/${exam.id}/freeze`, "Freeze & sign commitment")}
+            >
+              Freeze &amp; sign commitment
+            </ActionButton>
+          )}
+          {exam.status === "FROZEN" && (
+            <ActionButton
+              variant="primary"
+              disabled={busy}
+              onClick={() => runPostAction(`/api/v1/exams/${exam.id}/encrypt`, "Encrypt 500 packages")}
+            >
+              Encrypt 500 packages
+            </ActionButton>
+          )}
+          {exam.status === "ENCRYPTED" && (
+            <ActionButton
+              variant="primary"
+              disabled={busy}
+              onClick={() => runPostAction(`/api/v1/exams/${exam.id}/distribute`, "Distribute to 500 centres")}
+            >
+              Distribute to 500 centres
+            </ActionButton>
+          )}
+          {(resultsSummary?.submittedAttempts ?? 0) > 0 && (
+            <ActionButton
+              variant="secondary"
+              disabled={busy}
+              onClick={() => runPostAction(`/api/v1/exams/${exam.id}/results/publish`, "Publish evaluated results")}
+            >
+              Publish results
+            </ActionButton>
           )}
         </div>
+
+        {readiness && readiness.blockers.length > 0 && (
+          <div className="mt-4 rounded-md border border-[#F59E0B]/30 bg-[#09090B] p-3.5 space-y-1.5">
+            <div className="font-mono text-[11px] uppercase text-[#FCD34D]">
+              Next gate prerequisites / active blockers
+            </div>
+            <ul className="space-y-1 text-[12px] text-[#A1A1AA] list-disc pl-4">
+              {readiness.blockers.map((b, i) => (
+                <li key={i}>{b}</li>
+              ))}
+            </ul>
+          </div>
+        )}
       </Panel>
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">

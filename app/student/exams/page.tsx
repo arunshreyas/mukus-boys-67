@@ -50,6 +50,7 @@ export default function StudentExamsDiscoveryPage() {
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [justEnrolledId, setJustEnrolledId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{
     tone: "success" | "error";
     message: string;
@@ -91,11 +92,13 @@ export default function StudentExamsDiscoveryPage() {
       });
       const d = await res.json().catch(() => null);
       if (!res.ok) {
+        setJustEnrolledId(null);
         setFeedback({
           tone: "error",
           message: d?.error?.message ?? "Enrolment failed. Ensure your candidate profile is complete.",
         });
       } else {
+        setJustEnrolledId(examId);
         setFeedback({
           tone: "success",
           message: `Enrolled in ${deliveryMode} mode (Admission ref: ${d.enrollment?.admissionRef ?? "issued"}).`,
@@ -135,10 +138,22 @@ export default function StudentExamsDiscoveryPage() {
       <PageHeader
         badge="Examination directory"
         title="Examinations & enrolments"
-        description="Discover scheduled examinations, inspect eligibility and instructions, register in your supported delivery mode, and manage admit cards."
+        description="Digital mode delivers the exam inside this browser with autosave and server timing; Physical mode allocates a seat and printed question paper at your assigned examination centre."
       />
 
-      {feedback && <FeedbackBanner tone={feedback.tone} message={feedback.message} />}
+      {feedback && (
+        <div className="space-y-2">
+          <FeedbackBanner tone={feedback.tone} message={feedback.message} />
+          {justEnrolledId && (
+            <Link
+              href={`/student/exams/${justEnrolledId}`}
+              className="inline-flex rounded-md bg-[#FAFAFA] px-3.5 py-2 text-[12px] font-semibold text-[#09090B]"
+            >
+              Open examination details &amp; admit card →
+            </Link>
+          )}
+        </div>
+      )}
 
       <div className="max-w-md">
         <FieldLabel htmlFor="ex-search">Filter examinations</FieldLabel>

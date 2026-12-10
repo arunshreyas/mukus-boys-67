@@ -1,6 +1,8 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { Suspense, useCallback, useEffect, useState } from "react";
+import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
   ActionButton,
   FeedbackBanner,
@@ -20,7 +22,11 @@ interface StudentProfileData {
   profileCompleted: boolean;
 }
 
-export default function StudentProfilePage() {
+function StudentProfileInner() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const isOnboarding = searchParams.get("onboarding") === "1";
+
   const [profile, setProfile] = useState<StudentProfileData | null>(null);
   const [email, setEmail] = useState<string | null>(null);
   const [fullName, setFullName] = useState("");
@@ -90,6 +96,9 @@ export default function StudentProfilePage() {
       }
       setFeedback({ tone: "success", message: "Candidate profile saved." });
       await loadProfile();
+      if (isOnboarding || !profile) {
+        router.push("/student");
+      }
     } finally {
       setSaving(false);
     }
@@ -98,22 +107,38 @@ export default function StudentProfilePage() {
   return (
     <div className="space-y-8">
       <PageHeader
-        badge={profile?.profileCompleted ? "Verified profile" : "Profile incomplete"}
-        title="Candidate profile"
-        description="Manage minimal registration details required for examination enrolment and admit cards. Sensitive government IDs or residential addresses are never collected."
+        badge={profile?.profileCompleted ? "Candidate profile active" : "Onboarding step"}
+        title={isOnboarding && !profile?.profileCompleted ? "Complete candidate onboarding" : "Candidate profile"}
+        description="Provide your candidate name and Student ID / Roll Number to unlock examination registration and admit cards. Self-entered identifiers group examination rosters and do not substitute for official government ID checks at physical centres."
+        actions={
+          profile?.profileCompleted ? (
+            <Link
+              href="/student"
+              className="rounded-md border border-[#27272A] bg-[#18181B] px-3.5 py-2 text-[13px] font-medium text-[#FAFAFA]"
+            >
+              Back to dashboard
+            </Link>
+          ) : undefined
+        }
       />
 
+      {isOnboarding && !profile?.profileCompleted && (
+        <FeedbackBanner
+          tone="info"
+          message="Step 1 of 1: Enter your full name and a unique Student ID / Roll Number (e.g. STU-2026-001) to activate your candidate dashboard."
+        />
+      )}
       {feedback && <FeedbackBanner tone={feedback.tone} message={feedback.message} />}
 
       {loading ? (
         <LoadingSkeleton rows={3} />
       ) : (
         <Panel
-          title="Registration record"
+          title="Candidate details"
           rightSlot={
             <StatusPill
               tone={profile?.profileCompleted ? "success" : "warning"}
-              label={profile?.profileCompleted ? "COMPLETE" : "ACTION REQUIRED"}
+              label={profile?.profileCompleted ? "COMPLETE" : "ONBOARDING REQUIRED"}
             />
           }
         >
@@ -125,11 +150,12 @@ export default function StudentProfilePage() {
                   id="prof-name"
                   value={fullName}
                   onChange={(e) => setFullName(e.target.value)}
+                  placeholder="Aarav Sharma"
                   required
                 />
               </div>
               <div>
-                <FieldLabel htmlFor="prof-reg">Registration code</FieldLabel>
+                <FieldLabel htmlFor="prof-reg">Student ID / Roll Number</FieldLabel>
                 <TextInput
                   id="prof-reg"
                   value={regCode}
@@ -138,17 +164,21 @@ export default function StudentProfilePage() {
                   placeholder="STU-2026-001"
                   required
                 />
+                <p className="mt-1 text-[11px] text-[#71717A]">
+                  3–64 characters (e.g. STU-2026-001 or institutional roll number). Locked after creation.
+                </p>
               </div>
               <div>
-                <FieldLabel htmlFor="prof-inst">Institution (optional)</FieldLabel>
+                <FieldLabel htmlFor="prof-inst">School / Institution (optional)</FieldLabel>
                 <TextInput
                   id="prof-inst"
                   value={institution}
                   onChange={(e) => setInstitution(e.target.value)}
+                  placeholder="National Senior Secondary School"
                 />
               </div>
               <div>
-                <FieldLabel htmlFor="prof-grade">Academic grade / track</FieldLabel>
+                <FieldLabel htmlFor="prof-grade">Grade / Track (optional)</FieldLabel>
                 <TextInput
                   id="prof-grade"
                   value={academicGrade}
@@ -159,15 +189,23 @@ export default function StudentProfilePage() {
             </div>
             {email && (
               <div className="font-mono text-[12px] text-[#71717A]">
-                Linked Clerk Email: <span className="text-[#A1A1AA]">{email}</span>
+                Verified Clerk Email: <span className="text-[#A1A1AA]">{email}</span>
               </div>
             )}
             <ActionButton type="submit" variant="primary" disabled={saving}>
-              {saving ? "Saving..." : profile ? "Save profile changes" : "Complete registration"}
+              {saving ? "Saving..." : profile ? "Save profile changes" : "Complete onboarding & continue"}
             </ActionButton>
           </form>
         </Panel>
       )}
     </div>
+  );
+}
+
+export default function StudentProfilePage() {
+  return (
+    <Suspense fallback={<LoadingSkeleton rows={3} />}>
+      <StudentProfileInner />
+    </Suspense>
   );
 }

@@ -26,7 +26,34 @@ export default function RootLayout({
   return (
     <html lang="en" className={`${geistSans.variable} ${geistMono.variable} h-full antialiased dark`}>
       <body className="min-h-full flex flex-col bg-[#09090B] text-[#FAFAFA]">
-        <ClerkProvider>
+        <ClerkProvider
+          appearance={{
+            variables: {
+              colorBackground: '#111113',
+              colorForeground: '#FAFAFA',
+              colorMuted: '#18181B',
+              colorMutedForeground: '#A1A1AA',
+              colorInput: '#09090B',
+              colorInputForeground: '#FAFAFA',
+              colorPrimary: '#FAFAFA',
+              colorPrimaryForeground: '#09090B',
+              colorNeutral: '#FAFAFA',
+              colorDanger: '#EF4444',
+              borderRadius: '0.5rem',
+            },
+            elements: {
+              card: 'bg-[#111113] border border-[#27272A] shadow-2xl',
+              headerTitle: 'text-[#FAFAFA]',
+              headerSubtitle: 'text-[#A1A1AA]',
+              socialButtonsBlockButton:
+                'bg-[#18181B] border-[#27272A] text-[#FAFAFA] hover:bg-[#1F1F23]',
+              formFieldInput:
+                'bg-[#09090B] border border-[#27272A] text-[#FAFAFA]',
+              formFieldLabel: 'text-[#FAFAFA]',
+              footerActionLink: 'text-[#FAFAFA] hover:text-[#A1A1AA]',
+            },
+          }}
+        >
           {children}
         </ClerkProvider>
       </body>

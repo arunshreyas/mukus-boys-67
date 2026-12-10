@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { startRequestTelemetry } from "@/lib/audit/request-logger";
 import { AuthError, requireActiveUser } from "@/lib/auth/auth-service";
 import {
   authorizeCentreRelease,
@@ -18,19 +19,38 @@ export async function POST(
   context: { params: Promise<{ id: string }> }
 ) {
   const requestId = crypto.randomUUID();
+  const telemetry = startRequestTelemetry(req, requestId);
+  const { id: examId } = await context.params;
   try {
     const actor = await requireActiveUser();
     if (actor.role !== "CENTRE_OPERATOR" || !actor.centreId) {
+      await telemetry.log({
+        statusCode: 403,
+        actorId: actor.id,
+        actorRole: actor.role,
+        outcome: "DENIED",
+        reasonCode: "FORBIDDEN",
+        examId,
+        centreId: actor.centreId,
+      });
       return NextResponse.json(
         { error: { code: "FORBIDDEN", message: "Only an assigned CENTRE_OPERATOR can request centre release", requestId } },
         { status: 403 }
       );
     }
 
-    const { id: examId } = await context.params;
     const body = await req.json().catch(() => ({}));
     const parsed = ReleaseRequestSchema.safeParse(body);
     if (!parsed.success) {
+      await telemetry.log({
+        statusCode: 422,
+        actorId: actor.id,
+        actorRole: actor.role,
+        outcome: "DENIED",
+        reasonCode: "VALIDATION_ERROR",
+        examId,
+        centreId: actor.centreId,
+      });
       return NextResponse.json(
         { error: { code: "VALIDATION_ERROR", message: parsed.error.message, requestId } },
         { status: 422 }
@@ -45,8 +65,29 @@ export async function POST(
       requestId,
     });
 
+    await telemetry.log({
+      statusCode: 200,
+      actorId: actor.id,
+      actorRole: actor.role,
+      outcome: "ALLOWED",
+      examId,
+      centreId: actor.centreId,
+    });
+
     return NextResponse.json({ release, requestId });
   } catch (error) {
+    await telemetry.log({
+      statusCode:
+        error instanceof AuthError ||
+        error instanceof ReleaseError ||
+        error instanceof TimeAuthorityError ||
+        error instanceof TrusteeError
+          ? error.status
+          : 500,
+      outcome: "DENIED",
+      reasonCode: error instanceof Error ? error.message : "ERROR",
+      examId,
+    });
     if (
       error instanceof AuthError ||
       error instanceof ReleaseError ||

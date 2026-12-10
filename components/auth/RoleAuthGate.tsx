@@ -1,6 +1,6 @@
 import React, { Suspense } from "react";
 import Link from "next/link";
-import { SignInButton } from "@clerk/nextjs";
+import { SignInButton, SignOutButton } from "@clerk/nextjs";
 import type { UserRole } from "@/app/generated/prisma/client";
 import { getCurrentUser } from "@/lib/auth/auth-service";
 import { resolveRoleRedirectPath } from "@/lib/auth/role-redirects";
@@ -82,13 +82,21 @@ async function GateInner({
               ? "Your account must be ACTIVE before accessing protected examination workflows."
               : deniedHint}
           </p>
-          <div className="flex gap-2.5 pt-1">
+          <div className="flex flex-wrap gap-2.5 pt-1">
             <Link
               href={targetPath}
               className="rounded-md bg-[#FAFAFA] px-4 py-2 text-[13px] font-medium text-[#09090B]"
             >
               Open {actor.role} portal
             </Link>
+            <SignOutButton redirectUrl="/">
+              <button
+                type="button"
+                className="rounded-md border border-[#27272A] bg-[#18181B] px-4 py-2 text-[13px] font-medium text-[#FAFAFA] cursor-pointer hover:bg-[#1F1F23]"
+              >
+                Switch account
+              </button>
+            </SignOutButton>
             <Link
               href="/"
               className="rounded-md border border-[#27272A] bg-[#18181B] px-4 py-2 text-[13px] font-medium text-[#FAFAFA]"

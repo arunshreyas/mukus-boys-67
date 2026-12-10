@@ -47,6 +47,11 @@ const LIFECYCLE_ORDER = [
   "CLOSED",
 ] as const;
 
+function toLocalDatetimeInput(date: Date): string {
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
 export default function AdminExamsPage() {
   const [exams, setExams] = useState<ExamDetail[]>([]);
   const [viewMode, setViewMode] = useState<"list" | "calendar">("list");
@@ -56,14 +61,17 @@ export default function AdminExamsPage() {
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [deliveryMode, setDeliveryMode] = useState<"PHYSICAL" | "DIGITAL">("PHYSICAL");
+  const [timeZoneLabel] = useState(() =>
+    typeof Intl !== "undefined" ? Intl.DateTimeFormat().resolvedOptions().timeZone : "Local"
+  );
   const [releaseLocal, setReleaseLocal] = useState(() =>
-    new Date(Date.now() + 4 * 3600_000).toISOString().slice(0, 16)
+    toLocalDatetimeInput(new Date(Date.now() + 4 * 3600_000))
   );
   const [startLocal, setStartLocal] = useState(() =>
-    new Date(Date.now() + 4.5 * 3600_000).toISOString().slice(0, 16)
+    toLocalDatetimeInput(new Date(Date.now() + 4.5 * 3600_000))
   );
   const [endLocal, setEndLocal] = useState(() =>
-    new Date(Date.now() + 7.5 * 3600_000).toISOString().slice(0, 16)
+    toLocalDatetimeInput(new Date(Date.now() + 7.5 * 3600_000))
   );
   const [durationMinutes, setDurationMinutes] = useState("180");
 
@@ -83,6 +91,37 @@ export default function AdminExamsPage() {
   async function handleCreate(e: React.FormEvent) {
     e.preventDefault();
     setFeedback(null);
+
+    const releaseDate = new Date(releaseLocal);
+    const startDate = new Date(startLocal);
+    const endDate = new Date(endLocal);
+    const duration = Number(durationMinutes);
+
+    if (
+      Number.isNaN(releaseDate.getTime()) ||
+      Number.isNaN(startDate.getTime()) ||
+      Number.isNaN(endDate.getTime())
+    ) {
+      setFeedback({ tone: "error", message: "Please enter valid local release, start, and end date/times." });
+      return;
+    }
+    if (releaseDate.getTime() > startDate.getTime()) {
+      setFeedback({ tone: "error", message: "Release time must be earlier than or equal to sitting start time." });
+      return;
+    }
+    if (endDate.getTime() <= startDate.getTime()) {
+      setFeedback({ tone: "error", message: "Sitting end time must be after sitting start time." });
+      return;
+    }
+    const windowMins = (endDate.getTime() - startDate.getTime()) / 60_000;
+    if (windowMins < duration) {
+      setFeedback({
+        tone: "error",
+        message: `Sitting window (${Math.round(windowMins)} min) must be at least exam duration (${duration} min).`,
+      });
+      return;
+    }
+
     setBusy(true);
     try {
       const res = await fetch("/api/v1/exams", {
@@ -92,10 +131,10 @@ export default function AdminExamsPage() {
           name: name.trim(),
           description: description.trim() || undefined,
           deliveryMode,
-          releaseTime: new Date(releaseLocal + ":00.000Z").toISOString(),
-          startTime: new Date(startLocal + ":00.000Z").toISOString(),
-          endTime: new Date(endLocal + ":00.000Z").toISOString(),
-          durationMinutes: Number(durationMinutes),
+          releaseTime: releaseDate.toISOString(),
+          startTime: startDate.toISOString(),
+          endTime: endDate.toISOString(),
+          durationMinutes: duration,
         }),
       });
       const d = await res.json().catch(() => null);
@@ -202,7 +241,7 @@ export default function AdminExamsPage() {
 
       <Panel
         title="Schedule new examination"
-        subtitle="Enforces releaseTime <= startTime < endTime in UTC."
+        subtitle={`Inputs use your local time zone (${timeZoneLabel}) and convert to authoritative UTC timestamps. Enforces release ≤ start < end.`}
       >
         <form onSubmit={handleCreate} className="space-y-4">
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
@@ -212,7 +251,7 @@ export default function AdminExamsPage() {
                 id="ex-name"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                placeholder="GHOST PAPER Annual Assessment 2026"
+                placeholder="All-India Biology Assessment 2026"
                 required
               />
             </div>
@@ -223,15 +262,15 @@ export default function AdminExamsPage() {
                 value={deliveryMode}
                 onChange={(e) => setDeliveryMode(e.target.value as "PHYSICAL" | "DIGITAL")}
               >
-                <option value="PHYSICAL">PHYSICAL (Centres print)</option>
-                <option value="DIGITAL">DIGITAL (Online centres / portal)</option>
+                <option value="PHYSICAL">PHYSICAL (Centres print papers)</option>
+                <option value="DIGITAL">DIGITAL (Online exam portal)</option>
               </SelectInput>
             </div>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
             <div>
-              <FieldLabel htmlFor="ex-rel">Authorised release (UTC)</FieldLabel>
+              <FieldLabel htmlFor="ex-rel">Authorised release ({timeZoneLabel})</FieldLabel>
               <TextInput
                 id="ex-rel"
                 type="datetime-local"
@@ -241,7 +280,7 @@ export default function AdminExamsPage() {
               />
             </div>
             <div>
-              <FieldLabel htmlFor="ex-start">Sitting start (UTC)</FieldLabel>
+              <FieldLabel htmlFor="ex-start">Sitting start ({timeZoneLabel})</FieldLabel>
               <TextInput
                 id="ex-start"
                 type="datetime-local"
@@ -251,7 +290,7 @@ export default function AdminExamsPage() {
               />
             </div>
             <div>
-              <FieldLabel htmlFor="ex-end">Sitting end (UTC)</FieldLabel>
+              <FieldLabel htmlFor="ex-end">Sitting end ({timeZoneLabel})</FieldLabel>
               <TextInput
                 id="ex-end"
                 type="datetime-local"
