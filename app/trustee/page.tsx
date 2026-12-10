@@ -1,203 +1,234 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
-import { PortalShell } from "@/components/ui/PortalShell";
+import Link from "next/link";
 import {
   ActionButton,
   EmptyState,
   FeedbackBanner,
-  FieldLabel,
   MetricTile,
   PageHeader,
   Panel,
-  SelectInput,
   StatusPill,
 } from "@/components/ui/Primitives";
 
-interface ReleaseSummary {
-  examId: string;
+interface TrusteeExam {
+  id: string;
   name: string;
+  deliveryMode: string;
   status: string;
   releaseTime: string;
   startTime: string;
-  commitment: { commitmentHash: string; signingKeyId: string } | null;
+  approvalCount: number;
+  requiredApprovals: number;
+  thresholdReached: boolean;
+  iHaveApprovedCurrentCommitment: boolean;
+  assignmentCommitment: {
+    commitmentHash: string;
+    signingKeyId: string;
+  } | null;
   fairnessReports: Array<{
     abilityLevel: number;
     scoreSpread: number;
-    threshold: number;
     passed: boolean;
   }>;
-  distributionReadiness: Record<string, number>;
-  approvalCount: number;
-  requiredApprovals: number;
+  trustedTimeAuthorization: {
+    status: string;
+    authorizedAt: string;
+  } | null;
+  _count: {
+    encryptedPackages: number;
+    paperDistributions: number;
+  };
 }
 
-const TRUSTEE_NAV = [
-  { href: "/trustee", label: "Release Governance" },
-  { href: "/portal", label: "Portal Switcher" },
-] as const;
+interface TrusteeOverview {
+  trustee: { id: string; name: string; email: string | null };
+  exams: TrusteeExam[];
+  myApprovals: Array<{
+    id: string;
+    examId: string;
+    shareIndex: number;
+    commitmentHash: string;
+    approvedAt: string;
+    exam: { name: string; status: string };
+  }>;
+  incidents: Array<{
+    id: string;
+    incidentType: string;
+    severity: string;
+    status: string;
+    description: string;
+  }>;
+}
 
-export default function TrusteePortalPage() {
-  const [exams, setExams] = useState<Array<{ id: string; name: string; status: string }>>([]);
-  const [selectedId, setSelectedId] = useState("");
-  const [summary, setSummary] = useState<ReleaseSummary | null>(null);
-  const [feedback, setFeedback] = useState<{
-    tone: "success" | "error";
-    message: string;
-  } | null>(null);
+export default function TrusteeDashboardPage() {
+  const [overview, setOverview] = useState<TrusteeOverview | null>(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<{ tone: "success" | "error"; message: string } | null>(null);
 
-  useEffect(() => {
-    fetch("/api/v1/exams?page=1&pageSize=20")
-      .then((r) => r.json())
-      .then((d) => {
-        const list = d.items ?? d.exams ?? [];
-        setExams(list);
-        if (list[0]) setSelectedId(list[0].id);
-      })
-      .catch(() => undefined);
-  }, []);
-
-  const loadSummary = useCallback(async (examId: string) => {
-    if (!examId) return;
-    const res = await fetch(`/api/v1/exams/${examId}/release-status`);
+  const loadOverview = useCallback(async () => {
+    const res = await fetch("/api/v1/trustee/overview");
     if (res.ok) {
-      setSummary(await res.json());
+      setOverview(await res.json());
     }
   }, []);
 
   useEffect(() => {
-    if (!selectedId) return;
-    const timer = setTimeout(() => {
-      void loadSummary(selectedId);
-    }, 0);
-    return () => clearTimeout(timer);
-  }, [selectedId, loadSummary]);
+    const t = setTimeout(() => void loadOverview(), 0);
+    return () => clearTimeout(t);
+  }, [loadOverview]);
 
-  async function handleApprove() {
-    if (!summary?.commitment?.commitmentHash) return;
+  async function handleApprove(exam: TrusteeExam) {
+    if (!exam.assignmentCommitment?.commitmentHash) return;
+    setBusyId(exam.id);
     setFeedback(null);
-    const res = await fetch(`/api/v1/exams/${summary.examId}/approvals`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        commitmentHash: summary.commitment.commitmentHash,
-      }),
-    });
-    const data = await res.json().catch(() => null);
-    if (!res.ok) {
-      setFeedback({
-        tone: "error",
-        message: data?.error?.message ?? "Approval rejected",
+    try {
+      const res = await fetch(`/api/v1/exams/${exam.id}/approvals`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          commitmentHash: exam.assignmentCommitment.commitmentHash,
+        }),
       });
-      return;
+      const d = await res.json().catch(() => null);
+      if (!res.ok) {
+        setFeedback({ tone: "error", message: d?.error?.message ?? "Approval rejected" });
+      } else {
+        setFeedback({
+          tone: "success",
+          message: `Signed approval recorded (${d.totalValidApprovals}/${d.requiredApprovals}). Papers remain sealed until Trusted-Time Authority authorisation at T.`,
+        });
+        await loadOverview();
+      }
+    } finally {
+      setBusyId(null);
     }
-    setFeedback({
-      tone: "success",
-      message: `Signed approval recorded (${data.totalValidApprovals}/${data.requiredApprovals}). Release remains gated by the Trusted-Time Authority until T.`,
-    });
-    loadSummary(summary.examId);
   }
 
+  const frozenOrActive =
+    overview?.exams.filter((e) => e.assignmentCommitment !== null) ?? [];
+  const pendingForMe = frozenOrActive.filter(
+    (e) =>
+      !e.iHaveApprovedCurrentCommitment &&
+      ["ENCRYPTED", "DISTRIBUTED"].includes(e.status)
+  );
+
   return (
-    <PortalShell roleLabel="TRUSTEE" navItems={TRUSTEE_NAV}>
-      <div className="space-y-8">
-        <PageHeader
-          badge="3-of-5 Shamir threshold"
-          title="Trustee release authorisation"
-          description="Verify canonical assignment commitments, psychometric fairness validation, and distribution readiness before signing your release share. Question plaintext is never accessible here."
+    <div className="space-y-8">
+      <PageHeader
+        badge="3-of-5 Shamir threshold"
+        title={overview ? `Trustee console · ${overview.trustee.name}` : "Trustee approval console"}
+        description="Verify frozen assignment commitments and fairness outcomes before releasing your threshold key share. Question plaintext is strictly inaccessible, and trustee approvals never bypass the Independent Trusted-Time Authority before T."
+      />
+
+      {feedback && <FeedbackBanner tone={feedback.tone} message={feedback.message} />}
+
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <MetricTile
+          label="Pending Your Approval"
+          value={pendingForMe.length}
+          hint="Encrypted / distributed cycles"
         />
+        <MetricTile
+          label="Committed Examinations"
+          value={frozenOrActive.length}
+          hint="Verified SHA-256 manifests"
+        />
+        <MetricTile
+          label="Your Past Approvals"
+          value={overview?.myApprovals.length ?? 0}
+          hint="Bound to exact commitment hashes"
+        />
+        <MetricTile
+          label="Flagged Incidents"
+          value={overview?.incidents.length ?? 0}
+          hint="Recent security alerts"
+        />
+      </div>
 
-        {feedback && <FeedbackBanner tone={feedback.tone} message={feedback.message} />}
-
-        <Panel title="Select examination commitment">
-          <div className="max-w-md">
-            <FieldLabel htmlFor="trustee-exam">Examination</FieldLabel>
-            <SelectInput
-              id="trustee-exam"
-              value={selectedId}
-              onChange={(e) => setSelectedId(e.target.value)}
-            >
-              {exams.length === 0 && <option value="">No examinations loaded</option>}
-              {exams.map((ex) => (
-                <option key={ex.id} value={ex.id}>
-                  {ex.name} ({ex.status})
-                </option>
-              ))}
-            </SelectInput>
-          </div>
-        </Panel>
-
-        {!summary ? (
+      <Panel
+        title="Examinations awaiting or holding commitments"
+        subtitle="Approvals are cryptographically bound to the exact frozen assignment commitment hash and release policy."
+      >
+        {frozenOrActive.length === 0 ? (
           <EmptyState
-            title="Select an examination"
-            description="Sign in with a TRUSTEE account to review commitment metadata and submit your Shamir share approval."
+            title="No frozen examination commitments"
+            description="Once an administrator freezes and encrypts an examination, it will appear here for trustee review."
           />
         ) : (
-          <div className="space-y-6">
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-              <MetricTile
-                label="Approvals Collected"
-                value={`${summary.approvalCount} / ${summary.requiredApprovals}`}
-                hint="Out of 5 independent trustees"
-              />
-              <MetricTile
-                label="Lifecycle Status"
-                value={summary.status}
-                hint={`Release UTC: ${summary.releaseTime.slice(0, 16).replace("T", " ")}`}
-              />
-              <MetricTile
-                label="Time Gate"
-                value="TTA Required"
-                hint="Cannot unlock before T"
-              />
-            </div>
+          <div className="space-y-4">
+            {frozenOrActive.map((ex) => {
+              const allFairPass =
+                ex.fairnessReports.length === 3 &&
+                ex.fairnessReports.every((r) => r.passed);
+              const canApprove =
+                !ex.iHaveApprovedCurrentCommitment &&
+                ["ENCRYPTED", "DISTRIBUTED"].includes(ex.status);
 
-            <Panel
-              title="Commitment & fairness verification"
-              rightSlot={
-                <ActionButton
-                  variant="primary"
-                  disabled={!summary.commitment}
-                  onClick={handleApprove}
+              return (
+                <div
+                  key={ex.id}
+                  className="rounded-lg border border-[#27272A] bg-[#09090B] p-4 space-y-3"
                 >
-                  Approve frozen commitment
-                </ActionButton>
-              }
-            >
-              <div className="space-y-4">
-                <div className="rounded-md border border-[#27272A] bg-[#09090B] p-3 font-mono text-[12px] text-[#A1A1AA] break-all">
-                  Commitment Hash:{" "}
-                  <span className="text-[#FAFAFA]">
-                    {summary.commitment?.commitmentHash ?? "Not frozen yet"}
-                  </span>
-                </div>
-
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                  {summary.fairnessReports.map((fr) => (
-                    <div
-                      key={fr.abilityLevel}
-                      className="rounded-md border border-[#27272A] bg-[#09090B] p-3 flex items-center justify-between"
-                    >
-                      <div>
-                        <div className="font-mono text-[11px] text-[#71717A]">
-                          Ability θ = {fr.abilityLevel > 0 ? `+${fr.abilityLevel}` : fr.abilityLevel}
-                        </div>
-                        <div className="font-mono text-[14px] text-[#FAFAFA]">
-                          Spread: {fr.scoreSpread.toFixed(4)}
-                        </div>
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div>
+                      <div className="text-[15px] font-semibold text-[#FAFAFA]">{ex.name}</div>
+                      <div className="font-mono text-[11px] text-[#71717A]">
+                        {ex.id} · Release {ex.releaseTime.slice(0, 19).replace("T", " ")} UTC
                       </div>
-                      <StatusPill
-                        tone={fr.passed ? "success" : "danger"}
-                        label={fr.passed ? "PASS" : "FAIL"}
-                      />
                     </div>
-                  ))}
+                    <div className="flex flex-wrap items-center gap-2">
+                      <StatusPill
+                        tone={ex.thresholdReached ? "success" : "warning"}
+                        label={`Approvals ${ex.approvalCount}/${ex.requiredApprovals}`}
+                      />
+                      <StatusPill
+                        tone={allFairPass ? "success" : "danger"}
+                        label={allFairPass ? "FAIRNESS PASS" : "CHECK FAIRNESS"}
+                      />
+                      <StatusPill label={ex.status} />
+                    </div>
+                  </div>
+
+                  <div className="rounded border border-[#27272A] bg-[#111113] px-3 py-2 font-mono text-[11px] text-[#A1A1AA] break-all">
+                    Commitment Hash:{" "}
+                    <span className="text-[#FAFAFA]">
+                      {ex.assignmentCommitment?.commitmentHash}
+                    </span>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-3 text-[12px]">
+                    <div className="font-mono text-[#A1A1AA]">
+                      Packages: {ex._count.encryptedPackages}/500 · TTA:{" "}
+                      {ex.trustedTimeAuthorization ? ex.trustedTimeAuthorization.status : "LOCKED UNTIL T"}
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      <Link
+                        href={`/trustee/commitments?examId=${ex.id}`}
+                        className="rounded-md border border-[#27272A] bg-[#18181B] px-3 py-1.5 text-[12px] font-medium text-[#FAFAFA] hover:bg-[#1F1F23]"
+                      >
+                        Inspect commitment
+                      </Link>
+                      {ex.iHaveApprovedCurrentCommitment ? (
+                        <StatusPill tone="success" label="YOU APPROVED" />
+                      ) : (
+                        <ActionButton
+                          variant="primary"
+                          disabled={!canApprove || busyId === ex.id}
+                          onClick={() => handleApprove(ex)}
+                        >
+                          {canApprove ? "Sign & approve release" : `Awaiting state (${ex.status})`}
+                        </ActionButton>
+                      )}
+                    </div>
+                  </div>
                 </div>
-              </div>
-            </Panel>
+              );
+            })}
           </div>
         )}
-      </div>
-    </PortalShell>
+      </Panel>
+    </div>
   );
 }
