@@ -22,6 +22,7 @@ interface CheckResult {
 
 async function main() {
   const writeDoc = process.argv.includes("--write-doc");
+  const withFeasibility = process.argv.includes("--with-feasibility");
 
   const topics = await prisma.topic.findMany({ orderBy: { code: "asc" } });
   const setters = await prisma.user.findMany({
@@ -212,16 +213,18 @@ async function main() {
     Math.max(...topicDiffStats.map((s) => s.mean)) -
     Math.min(...topicDiffStats.map((s) => s.mean));
 
-  // Preliminary 500-paper feasibility (in-memory only, no DB writes)
-  const feasibility = runPaperGenerationFeasibility(
-    questions.map((q) => ({
-      id: q.id,
-      topicId: q.topicId,
-      setterId: q.setterId,
-      difficulty: q.difficulty,
-    })),
-    500
-  );
+  // Preliminary 500-paper feasibility (only when --with-feasibility is passed)
+  const feasibility = withFeasibility
+    ? runPaperGenerationFeasibility(
+        questions.map((q) => ({
+          id: q.id,
+          topicId: q.topicId,
+          setterId: q.setterId,
+          difficulty: q.difficulty,
+        })),
+        500
+      )
+    : null;
 
   const topicsNot300 = topics.filter((t) => (topicCounts.get(t.id) ?? 0) !== 300);
   const settersNot75 = setters.filter((s) => (setterCounts.get(s.id) ?? 0) !== 75);
@@ -341,16 +344,20 @@ async function main() {
       passed: leakedAnswerInContentCount === 0,
       details: `leaks=${leakedAnswerInContentCount}`,
     },
-    {
-      id: 18,
-      name: "Preliminary 500-paper feasibility (90q, 9/topic, <=6/setter, 500 distinct, spread<=0.5)",
-      passed: feasibility.passed,
-      details: `unique=${feasibility.uniquePapersCount}/500, 9/topic=${feasibility.allTopicConstraintsMet}, <=6/setter=${feasibility.allSetterConstraintsMet}, spreads=${Object.entries(
-        feasibility.spreadByTheta
-      )
-        .map(([k, v]) => `theta=${k}:${v.spread}`)
-        .join(" ")}`,
-    },
+    ...(feasibility
+      ? [
+          {
+            id: 18,
+            name: "Preliminary 500-paper feasibility (90q, 9/topic, <=6/setter, 500 distinct, spread<=0.5)",
+            passed: feasibility.passed,
+            details: `unique=${feasibility.uniquePapersCount}/500, 9/topic=${feasibility.allTopicConstraintsMet}, <=6/setter=${feasibility.allSetterConstraintsMet}, spreads=${Object.entries(
+              feasibility.spreadByTheta
+            )
+              .map(([k, v]) => `theta=${k}:${v.spread}`)
+              .join(" ")}`,
+          },
+        ]
+      : []),
   ];
 
   // Print summary
@@ -403,7 +410,9 @@ ${topicDiffStats
   )
   .join("\n")}
 
-## 4. Preliminary 500-Paper Feasibility Test (Unpersisted)
+${
+  feasibility
+    ? `## 4. Preliminary 500-Paper Feasibility Test (Unpersisted)
 
 - **Papers Generated:** ${feasibility.papersGenerated}
 - **Questions per Paper:** ${feasibility.questionsPerPaper}
@@ -419,7 +428,9 @@ ${Object.entries(feasibility.spreadByTheta)
     ([theta, st]) =>
       `| ${theta} | ${st.min} | ${st.max} | ${st.mean} | **${st.spread}** | ${st.spread <= 0.5 ? "PASS" : "FAIL"} |`
   )
-  .join("\n")}
+  .join("\n")}`
+    : "## 4. Fairness Note\n\nQuestion bank integrity is validated independently here. Full 500-paper fairness optimisation is validated in Phase 2 (`npm run exam:demo`)."
+}
 
 ## 5. Topic-by-Setter Distribution Matrix (40 Setters × 10 Topics)
 

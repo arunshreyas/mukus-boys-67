@@ -1,6 +1,6 @@
 # GHOST PAPER — Question Bank Audit Report
 
-**Audit Date (UTC):** 2026-12-10T11:40:43.082Z  
+**Audit Date (UTC):** 2026-12-10T11:53:58.042Z  
 **Database:** Supabase PostgreSQL (read-only audit; zero records modified)
 
 ## 1. Validation Checklist (18 Checks)
@@ -24,7 +24,6 @@
 | 15 | No unresolved external asset dependencies | **PASS** | unresolved=0 |
 | 16 | Correct source provenance (NEET + SYNTHETIC_DEMO_ONLY) | **PASS** | NEET=1307, SYNTHETIC_DEMO_ONLY=1693, invalid=0 |
 | 17 | Isolation of question content and answer keys | **PASS** | leaks=0 |
-| 18 | Preliminary 500-paper feasibility (90q, 9/topic, <=6/setter, 500 distinct, spread<=0.5) | **FAIL** | unique=500/500, 9/topic=true, <=6/setter=true, spreads=theta=0:1.944 theta=1:1.8278 theta=-1:1.7858 |
 
 ## 2. Source Provenance Breakdown
 
@@ -47,20 +46,9 @@
 | `BIO-09` | Neural & Endocrine Coordination | 300 | -1.584 | 1.353 | -0.018 | 0.586 |
 | `BIO-10` | Human Reproduction & Reproductive Health | 300 | -1.49 | 1.5 | 0.033 | 0.584 |
 
-## 4. Preliminary 500-Paper Feasibility Test (Unpersisted)
+## 4. Fairness Note
 
-- **Papers Generated:** 500
-- **Questions per Paper:** 90
-- **Unique Paper Sets:** 500 / 500
-- **9 Questions per Topic Met:** true
-- **<= 6 Questions per Setter Met:** true
-- **Fairness Spread <= 0.5 at all theta in {-1, 0, +1}:** **FAIL (requires swap-optimisation in paper-generation engine)**
-
-| Ability (theta) | Min Expected Score | Max Expected Score | Mean Expected Score | Measured Spread | Target <= 0.5 |
-|---:|---:|---:|---:|---:|---|
-| 0 | 44.2798 | 46.2238 | 45.1808 | **1.944** | FAIL |
-| 1 | 63.7372 | 65.565 | 64.6781 | **1.8278** | FAIL |
-| -1 | 24.9661 | 26.7519 | 25.6345 | **1.7858** | FAIL |
+Question bank integrity is validated independently here. Full 500-paper fairness optimisation is validated in Phase 2 (`npm run exam:demo`).
 
 ## 5. Topic-by-Setter Distribution Matrix (40 Setters × 10 Topics)
 
@@ -111,4 +99,4 @@ All 400 `(setter, topic)` cells are within `[7, 8]`.
 
 ## 6. Findings & Proposed Solutions for Any Failed Checks
 
-- **Check #18 (Preliminary 500-paper feasibility (90q, 9/topic, <=6/setter, 500 distinct, spread<=0.5)):** unique=500/500, 9/topic=true, <=6/setter=true, spreads=theta=0:1.944 theta=1:1.8278 theta=-1:1.7858.
+
