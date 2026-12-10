@@ -30,24 +30,10 @@ async function main() {
     throw new Error(`Expected 40 existing setters, found ${existingSetters}`);
   }
 
-  // 2. Provision 1 Administrator
-  const adminClerkId = process.env.BOOTSTRAP_ADMIN_CLERK_ID?.trim() || null;
-  await prisma.user.upsert({
-    where: { email: "admin@ghostpaper.local" },
-    update: {
-      role: "ADMIN",
-      status: "ACTIVE",
-      ...(adminClerkId ? { clerkId: adminClerkId, identityLinked: true } : {}),
-    },
-    create: {
-      clerkId: adminClerkId,
-      email: "admin@ghostpaper.local",
-      name: "System Administrator",
-      role: "ADMIN",
-      status: "ACTIVE",
-      isSynthetic: false,
-      identityLinked: Boolean(adminClerkId),
-    },
+  // 2. Retire any legacy unlinked ADMIN rows without deleting historical records
+  await prisma.user.updateMany({
+    where: { role: "ADMIN", clerkId: null },
+    data: { status: "DISABLED", identityLinked: false },
   });
 
   const existingTrustees = await prisma.user.count({ where: { role: "TRUSTEE" } });

@@ -19,10 +19,10 @@ async function main() {
 
   // 1-3. Verify bank, identities, centres
   const validQ = await prisma.question.count({ where: { validationStatus: "VALID" } });
-  const admin = await prisma.user.findFirst({ where: { role: "ADMIN", status: "ACTIVE" } });
+  const trustee = await prisma.user.findFirst({ where: { role: "TRUSTEE", status: "ACTIVE" } });
   const centreCount = await prisma.centre.count();
-  if (validQ !== 3000 || !admin || centreCount !== 500) {
-    throw new Error(`Foundation check failed: q=${validQ}, admin=${Boolean(admin)}, centres=${centreCount}`);
+  if (validQ !== 3000 || !trustee || centreCount !== 500) {
+    throw new Error(`Foundation check failed: q=${validQ}, trustee=${Boolean(trustee)}, centres=${centreCount}`);
   }
 
   // 4. Simulate 400 online & 100 offline centres
@@ -41,7 +41,7 @@ async function main() {
       releaseTime: new Date(now + 4 * 3600_000),
       startTime: new Date(now + 5 * 3600_000),
       endTime: new Date(now + 8 * 3600_000),
-      createdBy: admin.id,
+      createdBy: trustee.id,
       status: "DRAFT",
     },
   });
@@ -52,14 +52,14 @@ async function main() {
     examId: exam.id,
     scheduledFor: new Date(now - 1000),
     seed: `e2e-seed-${exam.id}`,
-    actorId: admin.id,
-    actorRole: admin.role,
+    actorId: trustee.id,
+    actorRole: trustee.role,
   });
   console.log(`Scheduled job: ${sched.job.id}`);
 
   // 7-11. Execute due job -> generates 500 papers, optimises fairness, validates, persists 45,000 rows
   const tGenStart = Date.now();
-  const workerRes = await runDueGenerationJobs({ limit: 5, actorId: admin.id, actorRole: admin.role });
+  const workerRes = await runDueGenerationJobs({ limit: 5, actorId: trustee.id, actorRole: trustee.role });
   const genDuration = Date.now() - tGenStart;
   console.log(`Scheduler worker processed ${workerRes.processed} job(s) in ${genDuration}ms:`, workerRes.results);
 
@@ -80,8 +80,8 @@ async function main() {
   // 13-14. Freeze & sign Ed25519 assignment commitment
   const { commitment } = await freezeAndSignExamCommitment({
     examId: exam.id,
-    actorId: admin.id,
-    actorRole: admin.role,
+    actorId: trustee.id,
+    actorRole: trustee.role,
   });
   console.log(`Frozen & signed commitment: ${commitment.id} (key=${commitment.signingKeyId}, isDevKey=${commitment.isDevKey}, hash=${commitment.commitmentHash})`);
 

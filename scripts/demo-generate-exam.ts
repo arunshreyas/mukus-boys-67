@@ -8,12 +8,12 @@ const DEMO_EXAM_NAME = "GHOST PAPER 2026 Full-Scale Demonstration Exam";
 async function main() {
   console.log("=== GHOST PAPER Full-Scale Examination Demonstration ===");
 
-  // 1. Verify Admin user & 3,000 valid questions
-  const admin = await prisma.user.findFirst({
-    where: { role: "ADMIN", status: "ACTIVE" },
+  // 1. Verify Trustee user & 3,000 valid questions
+  const trustee = await prisma.user.findFirst({
+    where: { role: "TRUSTEE", status: "ACTIVE" },
   });
-  if (!admin) {
-    throw new Error("No active ADMIN user found. Run npm run users:provision first.");
+  if (!trustee) {
+    throw new Error("No active TRUSTEE user found. Run npm run users:provision first.");
   }
 
   const validQCount = await prisma.question.count({ where: { validationStatus: "VALID" } });
@@ -35,7 +35,7 @@ async function main() {
         releaseTime: new Date(now + 3600_000),
         startTime: new Date(now + 7200_000),
         endTime: new Date(now + 18000_000),
-        createdBy: admin.id,
+        createdBy: trustee.id,
         status: "DRAFT",
       },
     });
@@ -49,8 +49,8 @@ async function main() {
   if (exam.status === "DRAFT" || exam.status === "GENERATED") {
     const res = await executeExamGeneration({
       examId: exam.id,
-      actorId: admin.id,
-      actorRole: admin.role,
+      actorId: trustee.id,
+      actorRole: trustee.role,
       seed: "ghost-paper-demo-exam-2026",
     });
     genInfo = {

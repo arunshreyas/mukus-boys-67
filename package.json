@@ -15,7 +15,7 @@
     "db:validate": "tsx scripts/db-validate.ts",
     "users:provision": "tsx scripts/provision-users.ts",
     "users:validate": "tsx scripts/users-validate.ts",
-    "admin:create": "tsx scripts/create-admin.ts",
+    "trustee:bootstrap": "tsx scripts/bootstrap-trustee.ts",
     "exam:demo": "tsx scripts/demo-generate-exam.ts",
     "scheduler:run": "tsx scripts/run-scheduler.ts",
     "phase2:e2e": "tsx scripts/e2e-phase2-integration.ts",

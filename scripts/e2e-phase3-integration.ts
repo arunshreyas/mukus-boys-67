@@ -36,8 +36,8 @@ async function main() {
   console.log("1. CentreCredentials:", { ...credRes, activeCredCount });
 
   // 2. Find FROZEN or DISTRIBUTED exam from Phase 2
-  const admin = await prisma.user.findFirstOrThrow({
-    where: { role: "ADMIN", status: "ACTIVE" },
+  const trusteeActor = await prisma.user.findFirstOrThrow({
+    where: { role: "TRUSTEE", status: "ACTIVE" },
   });
   const exam = await prisma.exam.findFirst({
     where: { status: { in: ["FROZEN", "DISTRIBUTED"] } },
@@ -67,7 +67,7 @@ async function main() {
     const tEncStart = Date.now();
     const encRes = await encryptExamPapers({
       examId: exam.id,
-      actorId: admin.id,
+      actorId: trusteeActor.id,
     });
     const encMs = Date.now() - tEncStart;
     assert.equal(encRes.packageCount, 500);
@@ -76,7 +76,7 @@ async function main() {
     // 4. Distribute all 500 encrypted packages
     const distRes = await prepareExamDistribution({
       examId: exam.id,
-      actorId: admin.id,
+      actorId: trusteeActor.id,
     });
     assert.equal(distRes.distributedCount, 500);
     console.log("4. Distributed packages:", distRes);

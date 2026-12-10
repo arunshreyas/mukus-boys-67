@@ -51,8 +51,8 @@ async function main() {
   });
 
   // 2. Create an isolated Phase 4 demonstration exam for registration/physical/publication checks
-  const admin = await prisma.user.findFirstOrThrow({
-    where: { role: "ADMIN", status: "ACTIVE" },
+  const trustee = await prisma.user.findFirstOrThrow({
+    where: { role: "TRUSTEE", status: "ACTIVE" },
   });
   const now = new Date();
   const exam = await prisma.exam.create({
@@ -67,7 +67,7 @@ async function main() {
       endTime: new Date(now.getTime() + 19800_000),
       durationMinutes: 180,
       status: "SCHEDULED",
-      createdBy: admin.id,
+      createdBy: trustee.id,
     },
   });
 
@@ -185,7 +185,7 @@ async function main() {
 
   const pub = await publishExamResults({
     examId: exam.id,
-    actorId: admin.id,
+    actorId: trustee.id,
   });
   assert.equal(pub.publishedCount, 1);
 

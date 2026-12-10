@@ -21,8 +21,12 @@ async function main() {
     where: { role: "CENTRE_OPERATOR", centreId: null },
   });
 
+  const activeAdmins = await prisma.user.count({
+    where: { role: "ADMIN", status: "ACTIVE" },
+  });
+
   const checks = [
-    { name: "ADMIN === 1", ok: (countByRole.get("ADMIN") ?? 0) >= 1, detail: `actual=${countByRole.get("ADMIN") ?? 0}` },
+    { name: "Active legacy ADMIN === 0", ok: activeAdmins === 0, detail: `actual=${activeAdmins}` },
     { name: "SETTER === 40", ok: countByRole.get("SETTER") === 40, detail: `actual=${countByRole.get("SETTER") ?? 0}` },
     { name: "TRUSTEE === 5", ok: countByRole.get("TRUSTEE") === 5, detail: `actual=${countByRole.get("TRUSTEE") ?? 0}` },
     { name: "CENTRE_OPERATOR === 500", ok: countByRole.get("CENTRE_OPERATOR") === 500, detail: `actual=${countByRole.get("CENTRE_OPERATOR") ?? 0}` },
