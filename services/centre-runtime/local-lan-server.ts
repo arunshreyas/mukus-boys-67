@@ -1093,11 +1093,15 @@ export function createLocalCentreHttpServer(
     tls?: https.ServerOptions;
   } = {}
 ): http.Server {
+  const centreCode = engine.getHealth().centreCode;
+  const demoPrefix = /^[A-Z0-9-]+$/.test(centreCode) ? `/demo-centres/${centreCode}` : "";
   const handle: http.RequestListener = async (req, res) => {
     res.setHeader("Content-Type", "application/json; charset=utf-8");
     res.setHeader("Cache-Control", "no-store");
     res.setHeader("X-Content-Type-Options", "nosniff");
     const url = new URL(req.url ?? "/", "http://127.0.0.1");
+    const basePath = demoPrefix && url.pathname.startsWith(`${demoPrefix}/`) ? demoPrefix : "";
+    if (basePath) url.pathname = url.pathname.slice(basePath.length);
     try {
       const origin = req.headers.origin;
       if (origin && new URL(origin).host !== req.headers.host) {
@@ -1114,7 +1118,7 @@ export function createLocalCentreHttpServer(
         if (url.pathname === "/" || url.pathname === "/terminal" || url.pathname === "/operator") {
           res.setHeader("Content-Type", "text/html; charset=utf-8");
           res.setHeader("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; frame-ancestors 'none'; base-uri 'none'");
-          res.end('<!doctype html><html lang="en" class="dark"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Examination terminal</title><link rel="stylesheet" href="/terminal.css"><div id="terminal"></div><script defer src="/terminal.js"></script></html>');
+          res.end(`<!doctype html><html lang="en" class="dark"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Examination terminal</title><link rel="stylesheet" href="${basePath}/terminal.css"><div id="terminal" data-base-path="${basePath}"></div><script defer src="${basePath}/terminal.js"></script></html>`);
           return;
         }
         if (url.pathname === "/terminal.js" || url.pathname === "/terminal.css") {
@@ -1175,7 +1179,7 @@ export function createLocalCentreHttpServer(
       if (req.method === "POST" && url.pathname === "/local/workstation/device") {
         const body = await readJsonBody(req);
         const token = engine.registerBrowserDevice(String(body.workstationCode ?? ""), String(body.deviceSecret ?? ""));
-        res.setHeader("Set-Cookie", `gp-device=${token}; HttpOnly; SameSite=Strict; Path=/local/workstation; Max-Age=86400${options.tls ? "; Secure" : ""}`);
+        res.setHeader("Set-Cookie", `gp-device=${token}; HttpOnly; SameSite=Strict; Path=${basePath}/local/workstation; Max-Age=86400${options.tls ? "; Secure" : ""}`);
         res.end(JSON.stringify(engine.getDeviceReadiness(token)));
         return;
       }

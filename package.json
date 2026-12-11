@@ -34,6 +34,7 @@
     "centres:stats": "tsx scripts/centres-stats.ts",
     "centres:credentials": "tsx scripts/provision-centre-credentials.ts",
     "workstations:provision": "tsx scripts/provision-workstations.ts",
+    "centres:demo": "tsx scripts/run-demo-centres.ts",
     "centre:local-server": "tsx scripts/centre-local-server.ts",
     "test": "tsx --test tests/**/*.test.ts"
   },

@@ -54,6 +54,23 @@ node --env-file=data/centre-runtime/demo/CTR-002.env --import tsx scripts/centre
 
 The default paths isolate exam and centre state. Open each runtime's `/operator` and `/terminal` from a registered workstation browser. On the iPad use CTR-002's LAN URL. The respective runtime environment file contains the operator credential and first workstation login. Confirm attendance locally.
 
+## Single-Mac rehearsal on port 3000
+
+With the central app running via `npm run dev`, schedule an exam and import the roster. Then start both runtimes with one command:
+
+```bash
+npm run centres:demo -- YOUR_EXAM_ID
+```
+
+On the Mac, use the same localhost hostname for all pages:
+
+| Centre | Operator | Candidate terminal |
+| --- | --- | --- |
+| CTR-001 | `http://127.0.0.1:3000/demo-centres/CTR-001/operator` | `http://127.0.0.1:3000/demo-centres/CTR-001/terminal` |
+| CTR-002 | `http://127.0.0.1:3000/demo-centres/CTR-002/operator` | `http://127.0.0.1:3000/demo-centres/CTR-002/terminal` |
+
+These development URLs forward to the on-device runtimes. For a physical offline test, the student still opens the terminal on the disconnected centre laptop itself. That centre runtime can listen on port 3000 on its own laptop if the port is free.
+
 ## Release, sit, and publish
 
 1. Wait for the overview to show 500 encrypted packages and the two real verified downloads. Keep the other 498 centres at their actual status.

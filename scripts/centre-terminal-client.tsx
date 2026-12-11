@@ -4,4 +4,10 @@ import WorkstationTerminal from "@/components/terminal/WorkstationTerminal";
 import { LocalOperatorConsole } from "@/components/terminal/LocalOperatorConsole";
 
 const terminal = document.getElementById("terminal");
-if (terminal) createRoot(terminal).render(window.location.pathname === "/operator" ? <LocalOperatorConsole /> : <WorkstationTerminal />);
+if (terminal) {
+  const basePath = terminal.dataset.basePath ?? "";
+  const isOperator = window.location.pathname === `${basePath}/operator`;
+  createRoot(terminal).render(isOperator
+    ? <LocalOperatorConsole basePath={basePath} />
+    : <WorkstationTerminal basePath={basePath} />);
+}

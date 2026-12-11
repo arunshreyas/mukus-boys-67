@@ -88,7 +88,8 @@ interface WaitingRoomState {
   instructions?: string[];
 }
 
-function WorkstationTerminalInner() {
+function WorkstationTerminalInner({ basePath }: { basePath: string }) {
+  const sessionStorageKey = `gp_terminal_session_v1${basePath}`;
   const [workstationCode, setWorkstationCode] = useState(
     () => new URLSearchParams(window.location.search).get("ws") ?? ""
   );
@@ -99,7 +100,7 @@ function WorkstationTerminalInner() {
 
   const [session, setSession] = useState<VerifiedSessionInfo | null>(() => {
     try {
-      const saved = sessionStorage.getItem("gp_terminal_session_v1");
+      const saved = sessionStorage.getItem(sessionStorageKey);
       return saved ? JSON.parse(saved).session : null;
     } catch {
       return null;
@@ -135,7 +136,7 @@ function WorkstationTerminalInner() {
     let active = true;
     async function checkLocalDevice() {
       try {
-        const response = await fetch("/local/workstation/device");
+        const response = await fetch(`${basePath}/local/workstation/device`);
         if (response.ok) {
           const readiness = await response.json();
           if (active) setDevice(readiness);
@@ -150,7 +151,7 @@ function WorkstationTerminalInner() {
     void checkLocalDevice();
     const interval = setInterval(() => void checkLocalDevice(), 10_000);
     return () => { active = false; clearInterval(interval); };
-  }, []);
+  }, [basePath]);
 
   useEffect(() => {
     const onOnline = () => setBrowserOnline(true);
@@ -167,7 +168,7 @@ function WorkstationTerminalInner() {
     async (sess: VerifiedSessionInfo) => {
       try {
         const res = await fetch(
-          "/local/workstation/waiting-room",
+          `${basePath}/local/workstation/waiting-room`,
           { headers: { Authorization: `Bearer ${sess.sessionToken}` } }
         );
         const d = await res.json().catch(() => null);
@@ -175,7 +176,7 @@ function WorkstationTerminalInner() {
           setLocalRuntimeHealthy(res.status < 500);
           setError(d?.error?.message ?? "Unable to check terminal waiting room");
           if (res.status === 401) {
-            sessionStorage.removeItem("gp_terminal_session_v1");
+            sessionStorage.removeItem(sessionStorageKey);
             setSession(null);
           }
           return;
@@ -186,13 +187,13 @@ function WorkstationTerminalInner() {
         setLocalRuntimeHealthy(false);
       }
     },
-    []
+    [basePath, sessionStorageKey]
   );
 
   const loadQuestions = useCallback(
     async (sess: VerifiedSessionInfo) => {
       const res = await fetch(
-        "/local/workstation/questions",
+        `${basePath}/local/workstation/questions`,
         { headers: { Authorization: `Bearer ${sess.sessionToken}` } }
       );
       const d = await res.json().catch(() => null);
@@ -206,7 +207,7 @@ function WorkstationTerminalInner() {
       setSaveState("IDLE");
       return true;
     },
-    []
+    [basePath]
   );
 
   useEffect(() => {
@@ -250,7 +251,7 @@ function WorkstationTerminalInner() {
     const onVis = () => {
       if (document.hidden) {
         setVisibilitySignals((c) => c + 1);
-        void fetch("/local/workstation/event", {
+        void fetch(`${basePath}/local/workstation/event`, {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
@@ -266,7 +267,7 @@ function WorkstationTerminalInner() {
     };
     document.addEventListener("visibilitychange", onVis);
     return () => document.removeEventListener("visibilitychange", onVis);
-  }, [session, attemptStarted, receipt]);
+  }, [basePath, session, attemptStarted, receipt]);
 
   async function handleIdentify(e: React.FormEvent) {
     e.preventDefault();
@@ -274,7 +275,7 @@ function WorkstationTerminalInner() {
     setBusy(true);
     try {
       if (!device) {
-        const setupResponse = await fetch("/local/workstation/device", {
+        const setupResponse = await fetch(`${basePath}/local/workstation/device`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ workstationCode: workstationCode.trim(), deviceSecret }),
@@ -289,7 +290,7 @@ function WorkstationTerminalInner() {
         return;
       }
       const res = await fetch(
-        "/local/workstation/identify",
+        `${basePath}/local/workstation/identify`,
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -313,7 +314,7 @@ function WorkstationTerminalInner() {
       setDeviceSecret("");
       setSession(verified);
       sessionStorage.setItem(
-        "gp_terminal_session_v1",
+        sessionStorageKey,
         JSON.stringify({ session: verified })
       );
     } catch {
@@ -329,7 +330,7 @@ function WorkstationTerminalInner() {
     setBusy(true);
     try {
       const res = await fetch(
-        "/local/workstation/start",
+        `${basePath}/local/workstation/start`,
         {
           method: "POST",
           headers: {
@@ -361,7 +362,7 @@ function WorkstationTerminalInner() {
     setError(null);
     try {
       const res = await fetch(
-        "/local/workstation/answer",
+        `${basePath}/local/workstation/answer`,
         {
           method: "PUT",
           headers: {
@@ -414,7 +415,7 @@ function WorkstationTerminalInner() {
     setError(null);
     try {
       const res = await fetch(
-        "/local/workstation/submit",
+        `${basePath}/local/workstation/submit`,
         {
           method: "POST",
           headers: {
@@ -438,7 +439,7 @@ function WorkstationTerminalInner() {
   }
 
   function handleResetTerminal() {
-    sessionStorage.removeItem("gp_terminal_session_v1");
+    sessionStorage.removeItem(sessionStorageKey);
     setSession(null);
     setWaitingRoom(null);
     setQuestions([]);
@@ -802,7 +803,7 @@ function WorkstationTerminalInner() {
   );
 }
 
-export default function WorkstationTerminalPage() {
+export default function WorkstationTerminalPage({ basePath = "" }: { basePath?: string }) {
   return (
     <Suspense
       fallback={
@@ -811,7 +812,7 @@ export default function WorkstationTerminalPage() {
         </div>
       }
     >
-      <WorkstationTerminalInner />
+      <WorkstationTerminalInner basePath={basePath} />
     </Suspense>
   );
 }

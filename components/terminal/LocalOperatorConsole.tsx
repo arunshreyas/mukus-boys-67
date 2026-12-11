@@ -12,7 +12,7 @@ interface Dashboard {
   workstations: Workstation[];
 }
 
-export function LocalOperatorConsole() {
+export function LocalOperatorConsole({ basePath = "" }: { basePath?: string }) {
   const [credential, setCredential] = useState("");
   const [releaseToken, setReleaseToken] = useState("");
   const [channel, setChannel] = useState("OFFLINE_SMS_COMPACT");
@@ -20,7 +20,7 @@ export function LocalOperatorConsole() {
   const [message, setMessage] = useState("");
 
   async function request(action: string, body?: Record<string, unknown>) {
-    const response = await fetch(`/local/operator/${action}`, {
+    const response = await fetch(`${basePath}/local/operator/${action}`, {
       method: body ? "POST" : "GET",
       headers: { Authorization: `Bearer ${credential}`, "Content-Type": "application/json" },
       body: body ? JSON.stringify(body) : undefined,
