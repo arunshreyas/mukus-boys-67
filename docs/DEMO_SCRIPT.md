@@ -40,7 +40,7 @@ Use a supervised worker process on the central host for the duration of the demo
 
 ## Schedule and stage
 
-1. As Trustee 01 on the MacBook, open **Trustee → Examinations** and schedule the sitting. Choose **Use quick test times** for release about four minutes from now, start one minute later and a two-minute sitting. Preparation queues immediately in demo mode.
+1. As Trustee 01 on the MacBook, open **Trustee → Examinations** and schedule the sitting. Choose **Use quick test times** for release about twelve minutes from now, start three minutes later and a two-minute sitting. Preparation queues immediately in demo mode.
 2. Open the examination overview and import the sample roster for CTR-001 and CTR-002 before starting the runtimes. For a one-centre rehearsal, remove the CTR-002 row first. Save the two issued result lookup codes privately. Copy the exam ID from the overview URL.
 3. Start the centre runtimes using their own files. Set `CENTRAL_URL` to the reachable HTTPS web origin (or a loopback HTTP origin for a single-host rehearsal), `EXAM_ID` to the new exam ID, and each `CENTRE_*_LAN_IP` to the host's LAN address. The runtimes poll for the package, verify it and acknowledge it even if they start before distribution.
 

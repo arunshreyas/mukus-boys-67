@@ -214,11 +214,11 @@ export default function TrusteeExamsPage() {
 
           {preparation?.demoSchedule ? (
             <div className="flex flex-wrap items-center gap-3 text-sm text-zinc-400">
-              <p>Demo schedule · Preparation is queued immediately.</p>
+              <p>Demo schedule · Preparation queues immediately. Allow about 12 minutes before release.</p>
               <ActionButton type="button" variant="secondary" onClick={() => {
                 const now = Date.now();
-                setReleaseLocal(toLocalDatetimeInput(new Date(now + 4 * 60_000)));
-                setStartLocal(toLocalDatetimeInput(new Date(now + 5 * 60_000)));
+                setReleaseLocal(toLocalDatetimeInput(new Date(now + 12 * 60_000)));
+                setStartLocal(toLocalDatetimeInput(new Date(now + 15 * 60_000)));
                 setDurationMinutes("2");
               }}>
                 Use quick test times
