@@ -450,11 +450,20 @@ export async function encryptExamPapers(params: {
   >();
 
   for (const q of questionsRaw) {
-    const decrypted = decryptQuestionContent(
-      q.encryptedContent as unknown as EncryptedEnvelope,
-      q.contentFingerprint,
-      q.version
-    );
+    let decrypted: DecryptedQuestionPayload;
+    try {
+      decrypted = decryptQuestionContent(
+        q.encryptedContent as unknown as EncryptedEnvelope,
+        q.contentFingerprint,
+        q.version
+      );
+    } catch {
+      throw new PackageCryptoError(
+        409,
+        "QUESTION_KEY_MISMATCH",
+        "The worker could not decrypt the question bank. Verify its original QUESTION_ENCRYPTION_KEY before retrying."
+      );
+    }
     questionCache.set(q.id, {
       id: q.id,
       topicCode: q.topic.code,

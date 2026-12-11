@@ -8,7 +8,7 @@ import {
 } from "@/services/exams/lifecycle";
 import { executeExamGeneration } from "@/services/paper-generation/orchestrator";
 import { freezeAndSignExamCommitment } from "@/services/commitments/assignment-commitment";
-import { encryptExamPapers } from "@/services/crypto/paper-package";
+import { encryptExamPapers, PackageCryptoError } from "@/services/crypto/paper-package";
 import { prepareExamDistribution } from "@/services/distribution/distribution-service";
 
 export function getPreparationLeadTimes() {
@@ -242,7 +242,7 @@ export async function runDueGenerationJobs(params: {
         resourceType: "Exam",
         resourceId: job.examId,
         outcome: "DENIED",
-        reasonCode: err instanceof LifecycleError ? err.code : "PREPARATION_ERROR",
+        reasonCode: err instanceof LifecycleError || err instanceof PackageCryptoError ? err.code : "PREPARATION_ERROR",
       });
       results.push({
         jobId: job.id,

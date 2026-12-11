@@ -27,7 +27,7 @@ export async function GET(
         _count: { select: { papers: true, examCentres: true, generationRuns: true, encryptedPackages: true } },
         ...(actor.role === "TRUSTEE" ? {
           generationJobs: {
-            select: { status: true, scheduledFor: true },
+            select: { status: true, scheduledFor: true, lastError: true },
             orderBy: { createdAt: "desc" as const },
             take: 1,
           },
@@ -48,7 +48,15 @@ export async function GET(
       outcome: "ALLOWED",
     });
 
-    return NextResponse.json(exam);
+    const { generationJobs, ...details } = exam;
+    return NextResponse.json({
+      ...details,
+      generationJobs: generationJobs?.map(({ lastError, ...job }) => ({
+        ...job,
+        questionBankUnreadable: lastError === "Unsupported state or unable to authenticate data" ||
+          lastError?.startsWith("The worker could not decrypt the question bank.") === true,
+      })),
+    });
   } catch (err) {
     return handleApiError(err, requestId);
   }

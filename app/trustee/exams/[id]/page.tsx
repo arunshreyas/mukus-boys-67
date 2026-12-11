@@ -34,7 +34,7 @@ interface ExamDetailResponse {
   fairnessThreshold: number;
   requiredTrusteeApprovals: number;
   frozenAt: string | null;
-  generationJobs?: Array<{ status: string; scheduledFor: string }>;
+  generationJobs?: Array<{ status: string; scheduledFor: string; questionBankUnreadable: boolean }>;
   _count: {
     papers: number;
     encryptedPackages: number;
@@ -335,7 +335,12 @@ export default function TrusteeExamDetailPage() {
       >
         <LifecycleTimeline status={exam.generationJobs?.[0]?.status === "FAILED" ? "FAILED" : exam.status} />
         {exam.generationJobs?.[0]?.status === "FAILED" && (
-          <FeedbackBanner tone="error" message="Automated preparation stopped. Review the preparation failure in the audit trail before scheduling another sitting." />
+          <FeedbackBanner
+            tone="error"
+            message={exam.generationJobs[0].questionBankUnreadable
+              ? "Preparation stopped because the worker could not decrypt the question bank. Restore the original question encryption key before scheduling another sitting."
+              : "Automated preparation stopped. Review the preparation failure in the audit trail before scheduling another sitting."}
+          />
         )}
         {readiness && releaseSeconds > 0 && (
           <p className="mt-3 font-mono text-xs text-zinc-400">
