@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "sh scripts/dev.sh",
-    "build": "next build",
+    "build": "prisma generate --config prisma7.config.ts && next build",
     "start": "next start",
     "lint": "eslint",
     "dataset:dry-run": "tsx scripts/import-questions.ts --dry-run",

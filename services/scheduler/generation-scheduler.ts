@@ -12,7 +12,8 @@ import { encryptExamPapers, PackageCryptoError } from "@/services/crypto/paper-p
 import { prepareExamDistribution } from "@/services/distribution/distribution-service";
 
 export function getPreparationLeadTimes() {
-  const demoSchedule = process.env.NODE_ENV !== "production" && process.env.EXAM_DEMO_SCHEDULE === "1";
+  const allowDemoSchedule = process.env.NODE_ENV !== "production" || process.env.VERCEL_ENV === "preview";
+  const demoSchedule = allowDemoSchedule && process.env.EXAM_DEMO_SCHEDULE === "1";
   return {
     demoSchedule,
     generationMinutes: demoSchedule ? 0 : 180,

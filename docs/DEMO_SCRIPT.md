@@ -27,6 +27,14 @@ npm run trustee:bootstrap -- --email trustee.03@ghostpaper.local --clerk-id "$TR
 
 Link the two centre operator accounts under Trustee → User Provisioning if they need the central recovery console. The supervised LAN operator uses the local operator credential. For the GP1 relay, use a separate connected device with the operator’s recovery access. Put the exam and both LAN servers on HTTPS addresses trusted by the devices. For the LAN runtime set `CENTRE_RUNTIME_TLS_CERT_FILE` and `CENTRE_RUNTIME_TLS_KEY_FILE` on each centre host. If copying generated configuration between hosts, update the two PEM paths in each centre's environment file.
 
+## Hosted rehearsal on Vercel Preview
+
+Deploy the central Next.js app as a Preview with the Clerk development instance used by the five trustee accounts. The build generates Prisma Client. Set the existing demo database URL and its matching question key, commitment and package signing keys, trustee share wrap key, and trusted-time signing and seal keys in the Preview environment. Add the centre token digest mapping as `CENTRE_RUNTIME_CREDENTIALS_JSON`. Copy only the JSON value from the Mac's private central environment file into Vercel.
+
+Set `EXAM_DEMO_SCHEDULE=1` in Preview for the short synthetic rehearsal. The main production environment retains the standard schedule. Keep the scheduler on the Mac or an always-on worker with the same database and cryptographic settings. Do not put the database or Clerk secrets on centre laptops.
+
+Set `CENTRAL_URL` to the deployed HTTPS origin. Each separate centre laptop can use port 3000 for its own local `/operator` and `/terminal`. For the offline demo, stage CTR-002 first, then disconnect its network and relay the GP1 token from the connected Mac.
+
 ## Start central services
 
 From the repository root, in separate shells:
