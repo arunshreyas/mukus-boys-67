@@ -29,7 +29,7 @@ Link the two centre operator accounts under Trustee → User Provisioning if the
 
 ## Hosted rehearsal on Vercel Preview
 
-Deploy the central Next.js app as a Preview with the Clerk development instance used by the five trustee accounts. The build generates Prisma Client. Set the existing demo database URL and its matching question key, commitment and package signing keys, trustee share wrap key, and trusted-time signing and seal keys in the Preview environment. Add the centre token digest mapping as `CENTRE_RUNTIME_CREDENTIALS_JSON`. Copy only the JSON value from the Mac's private central environment file into Vercel.
+Deploy the central Next.js app with `vercel deploy --target preview` and use the Clerk development instance used by the five trustee accounts. Git pushes to `main` keep the laptops’ source current while the deployed rehearsal stays on its verified Preview URL. The build generates Prisma Client. Set the existing demo database URL and its matching question key, commitment and package signing keys, trustee share wrap key, and trusted-time signing and seal keys in the Preview environment. Add the centre token digest mapping as `CENTRE_RUNTIME_CREDENTIALS_JSON`. Copy only the JSON value from the Mac's private central environment file into Vercel.
 
 Set `EXAM_DEMO_SCHEDULE=1` in Preview for the short synthetic rehearsal. The main production environment retains the standard schedule. Keep the scheduler on the Mac or an always-on worker with the same database and cryptographic settings. Do not put the database or Clerk secrets on centre laptops.
 
