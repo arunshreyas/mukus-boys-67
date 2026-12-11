@@ -24,11 +24,12 @@ export class TrusteeError extends Error {
 }
 
 function resolveDevTrusteeEd25519Keypair(trusteeId: string) {
-  if (process.env.NODE_ENV === "production") {
+  const hostedDemo = process.env.VERCEL_ENV === "preview" && process.env.EXAM_DEMO_SCHEDULE === "1";
+  if (process.env.NODE_ENV === "production" && !hostedDemo) {
     throw new TrusteeError(
       403,
       "TRUSTEE_KEY_REQUIRED",
-      "Trustee Ed25519 signature must be provided by external trustee key in production"
+      "Trustee Ed25519 signature must be provided by an external trustee key"
     );
   }
   const seed32 = crypto
@@ -242,6 +243,7 @@ export async function submitTrusteeApproval(params: {
   let signature = params.signature;
   let signingKeyFingerprint: string;
 
+  const hasExternalSignature = Boolean(signature && params.signingPublicKeyPem);
   if (signature && params.signingPublicKeyPem) {
     const valid = crypto.verify(
       null,
@@ -291,6 +293,7 @@ export async function submitTrusteeApproval(params: {
     metadata: {
       examId: exam.id,
       shareIndex: assignedShare.shareIndex,
+      signatureSource: hasExternalSignature ? "EXTERNAL_TRUSTEE_KEY" : "DEMO_SERVER_KEY",
     },
   });
 
