@@ -69,7 +69,7 @@ export async function prepareExamDistribution(params: {
       })),
       skipDuplicates: true,
     });
-  });
+  }, { timeout: 60_000 });
 
   await recordAuditEvent({
     requestId,

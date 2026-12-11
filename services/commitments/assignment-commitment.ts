@@ -235,7 +235,7 @@ export async function freezeAndSignExamCommitment(params: {
     });
 
     return [ex, comm] as const;
-  });
+  }, { timeout: 60_000 });
 
   await recordAuditEvent({
     requestId,
